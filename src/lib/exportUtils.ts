@@ -37,8 +37,8 @@ function loadUnicodeFonts(): Promise<LoadedFontPair | null> {
   _cachedPdfFonts = (async () => {
     try {
       const [regRes, boldRes] = await Promise.all([
-        fetch('/fonts/DejaVuSans.ttf'),
-        fetch('/fonts/DejaVuSans-Bold.ttf'),
+        fetch(`${import.meta.env.BASE_URL}fonts/DejaVuSans.ttf`),
+        fetch(`${import.meta.env.BASE_URL}fonts/DejaVuSans-Bold.ttf`),
       ]);
       if (!regRes.ok || !boldRes.ok) return null;
       const [regBuf, boldBuf] = await Promise.all([regRes.arrayBuffer(), boldRes.arrayBuffer()]);
