@@ -1,0 +1,593 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Core Helpers ──────────────────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerUser(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function memberPath(companyId, uid) {
+      return /databases/$(database)/documents/companies/$(companyId)/members/$(uid);
+    }
+
+    function isMember(companyId) {
+      return isVerified()
+        && exists(memberPath(companyId, request.auth.uid))
+        && get(memberPath(companyId, request.auth.uid)).data.active == true;
+    }
+
+    function memberRole(companyId) {
+      return get(memberPath(companyId, request.auth.uid)).data.role;
+    }
+
+    function hasRole(companyId, roles) {
+      return isMember(companyId) && memberRole(companyId) in roles;
+    }
+
+    function isCompanyAdmin(companyId) {
+      return hasRole(companyId, ['OWNER', 'ADMIN']);
+    }
+
+    function isFinanceWriter(companyId) {
+      return hasRole(companyId, ['OWNER', 'ADMIN', 'ACCOUNTANT']);
+    }
+
+    function isSalesWriter(companyId) {
+      return hasRole(companyId, ['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES']);
+    }
+
+    function isPurchaseWriter(companyId) {
+      return hasRole(companyId, ['OWNER', 'ADMIN', 'ACCOUNTANT', 'PURCHASE']);
+    }
+
+    function isInventoryWriter(companyId) {
+      return hasRole(companyId, ['OWNER', 'ADMIN', 'ACCOUNTANT', 'INVENTORY', 'SALES', 'PURCHASE']);
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidOptNum(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    // ── Validation Blueprints ─────────────────────────────────────────────────
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeCompanyId', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidOptStr(data, 'activeCompanyId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyAccess(data, uid, companyId) {
+      return data.keys().hasAll(['companyId', 'companyName', 'role', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['companyId', 'companyName', 'gstin', 'role', 'userId', 'createdAt'])
+        && data.companyId == companyId
+        && data.userId == uid
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 180
+        && isValidOptStr(data, 'gstin', 20)
+        && data.role in ['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'PURCHASE', 'INVENTORY', 'READ_ONLY']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll(['ownerId', 'legalName', 'state', 'stateCode', 'activeFinancialYear', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'legalName', 'tradeName', 'gstin', 'pan', 'address', 'state', 'stateCode',
+          'email', 'phone', 'bankName', 'bankAccountNo', 'bankIfsc', 'bankBranch',
+          'signatoryName', 'signatureDataUrl', 'logoDataUrl', 'valuationMethod',
+          'allowNegativeStock', 'invoicePrefix', 'creditNotePrefix', 'debitNotePrefix', 'bosPrefix',
+          'activeFinancialYear', 'gstConfigVersion', 'paymentTermsDefault', 'declarationText',
+          'invoiceThemeMode', 'invoiceThemeCommon', 'invoiceThemesByDoc',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.legalName is string && data.legalName.size() >= 1 && data.legalName.size() <= 180
+        && isValidOptStr(data, 'tradeName', 180)
+        && isValidOptStr(data, 'gstin', 20)
+        && isValidOptStr(data, 'pan', 15)
+        && isValidOptStr(data, 'address', 500)
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.stateCode is string && data.stateCode.size() == 2
+        && isValidOptStr(data, 'email', 180)
+        && isValidOptStr(data, 'phone', 40)
+        && isValidOptStr(data, 'bankName', 120)
+        && isValidOptStr(data, 'bankAccountNo', 40)
+        && isValidOptStr(data, 'bankIfsc', 20)
+        && isValidOptStr(data, 'bankBranch', 120)
+        && isValidOptStr(data, 'signatoryName', 120)
+        && isValidOptStr(data, 'signatureDataUrl', 150000)
+        && isValidOptStr(data, 'logoDataUrl', 150000)
+        && (!( 'valuationMethod' in data) || data.valuationMethod in ['FIFO', 'WEIGHTED_AVG'])
+        && isValidOptBool(data, 'allowNegativeStock')
+        && isValidOptStr(data, 'invoicePrefix', 20)
+        && isValidOptStr(data, 'creditNotePrefix', 20)
+        && isValidOptStr(data, 'debitNotePrefix', 20)
+        && isValidOptStr(data, 'bosPrefix', 20)
+        && data.activeFinancialYear is string && data.activeFinancialYear.size() >= 7 && data.activeFinancialYear.size() <= 10
+        && isValidOptStr(data, 'gstConfigVersion', 40)
+        && isValidOptStr(data, 'paymentTermsDefault', 300)
+        && isValidOptStr(data, 'declarationText', 500)
+        && (!('invoiceThemeMode' in data) || data.invoiceThemeMode in ['COMMON', 'PER_DOC'])
+        && (!('invoiceThemeCommon' in data) || data.invoiceThemeCommon in ['NAVY', 'EMERALD', 'BURGUNDY', 'TEAL'])
+        && (!('invoiceThemesByDoc' in data) || (data.invoiceThemesByDoc is map && data.invoiceThemesByDoc.size() <= 4))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid == memberId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'PURCHASE', 'INVENTORY', 'READ_ONLY']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBaseErpRecord(data, companyId) {
+      return data.keys().hasAll(['companyId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.companyId == companyId
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidOptStr(data, 'financialYear', 20)
+        && isValidOptStr(data, 'status', 40);
+    }
+
+    // ── Users & Company Access Index ──────────────────────────────────────────
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwnerUser(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwnerUser(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isOwnerUser(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeCompanyId', 'updatedAt']);
+      allow delete: if false;
+
+      match /companyAccess/{companyId} {
+        allow get: if isValidId(uid) && isValidId(companyId) && isOwnerUser(uid);
+        allow list: if isOwnerUser(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(companyId)
+          && isOwnerUser(uid)
+          && isValidCompanyAccess(incoming(), uid, companyId)
+          && incoming().createdAt == request.time
+          && (
+            (incoming().role == 'OWNER' && existsAfter(/databases/$(database)/documents/companies/$(companyId)) && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == uid)
+            || isCompanyAdmin(companyId)
+          );
+        allow update: if isValidId(uid) && isValidId(companyId)
+          && isOwnerUser(uid)
+          && isValidCompanyAccess(incoming(), uid, companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().userId == existing().userId
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'gstin']);
+        allow delete: if isValidId(uid) && isValidId(companyId)
+          && (isOwnerUser(uid) || isCompanyAdmin(companyId));
+      }
+    }
+
+    // ── Companies ─────────────────────────────────────────────────────────────
+    match /companies/{companyId} {
+      allow get: if isValidId(companyId) && (isMember(companyId) || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(companyId)
+        && isVerified()
+        && isValidCompany(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(companyId)
+        && isValidCompany(incoming())
+        && isCompanyAdmin(companyId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(companyId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // Members / RBAC
+      match /members/{memberId} {
+        allow get: if isValidId(companyId) && isValidId(memberId) && (isMember(companyId) || (isVerified() && memberId == request.auth.uid));
+        allow list: if isMember(companyId) && resource.data.active in [true, false];
+        allow create: if isValidId(companyId) && isValidId(memberId)
+          && isVerified()
+          && isValidCompanyMember(incoming(), memberId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (memberId == request.auth.uid
+              && incoming().role == 'OWNER'
+              && existsAfter(/databases/$(database)/documents/companies/$(companyId))
+              && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid)
+            || isCompanyAdmin(companyId)
+          );
+        allow update: if isValidId(companyId) && isValidId(memberId)
+          && isValidCompanyMember(incoming(), memberId)
+          && isCompanyAdmin(companyId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+        allow delete: if isValidId(companyId) && isValidId(memberId)
+          && isCompanyAdmin(companyId)
+          && existing().role != 'OWNER';
+      }
+
+      // Parties (Customers & Vendors)
+      match /parties/{partyId} {
+        allow get: if isValidId(companyId) && isValidId(partyId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(partyId)
+          && (isSalesWriter(companyId) || isPurchaseWriter(companyId))
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(partyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && (isSalesWriter(companyId) || isPurchaseWriter(companyId))
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(partyId) && isCompanyAdmin(companyId);
+      }
+
+      // Inventory Items
+      match /items/{itemId} {
+        allow get: if isValidId(companyId) && isValidId(itemId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(itemId)
+          && isInventoryWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(itemId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isInventoryWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(itemId) && isCompanyAdmin(companyId);
+      }
+
+      // Chart of Accounts / Ledgers
+      match /ledgers/{ledgerId} {
+        allow get: if isValidId(companyId) && isValidId(ledgerId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(ledgerId)
+          && (isFinanceWriter(companyId) || isCompanyAdmin(companyId))
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(ledgerId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(ledgerId) && isCompanyAdmin(companyId);
+      }
+
+      // Sales Invoices (Tax Invoice, BOS, Credit Note, Debit Note)
+      match /salesInvoices/{invoiceId} {
+        allow get: if isValidId(companyId) && isValidId(invoiceId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(invoiceId)
+          && isSalesWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 50));
+        allow update: if isValidId(companyId) && isValidId(invoiceId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isSalesWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 50))
+          && (existing().status != 'CANCELLED' || isCompanyAdmin(companyId));
+        allow delete: if isValidId(companyId) && isValidId(invoiceId)
+          && isSalesWriter(companyId)
+          && existing().status == 'DRAFT';
+      }
+
+      // E-Commerce Import Batches
+      match /ecoBatches/{batchId} {
+        allow get: if isValidId(companyId) && isValidId(batchId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(batchId)
+          && isSalesWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(batchId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(batchId) && isFinanceWriter(companyId);
+      }
+
+      // E-Commerce Transactions (per row, linked by batchId)
+      match /ecoTransactions/{txId} {
+        allow get: if isValidId(companyId) && isValidId(txId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(txId)
+          && isSalesWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(txId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().batchId == existing().batchId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(txId) && isFinanceWriter(companyId);
+      }
+
+      // Purchases & Expenses
+      match /purchases/{purchaseId} {
+        allow get: if isValidId(companyId) && isValidId(purchaseId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(purchaseId)
+          && isPurchaseWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 50));
+        allow update: if isValidId(companyId) && isValidId(purchaseId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isPurchaseWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 50));
+        allow delete: if isValidId(companyId) && isValidId(purchaseId)
+          && (isFinanceWriter(companyId) || (isPurchaseWriter(companyId) && existing().status == 'DRAFT'));
+      }
+
+      // Purchase Import Batches
+      match /purchaseBatches/{batchId} {
+        allow get: if isValidId(companyId) && isValidId(batchId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(batchId)
+          && isPurchaseWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(batchId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(batchId) && isFinanceWriter(companyId);
+      }
+
+      // Vouchers (Journal, Receipt, Payment, Contra) — Double-entry balanced
+      match /vouchers/{voucherId} {
+        allow get: if isValidId(companyId) && isValidId(voucherId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(voucherId)
+          && isMember(companyId)
+          && !hasRole(companyId, ['READ_ONLY'])
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().lines is list && incoming().lines.size() >= 2 && incoming().lines.size() <= 50
+          && incoming().totalDebit is number
+          && incoming().totalCredit is number
+          && incoming().totalDebit > 0
+          && incoming().totalDebit - incoming().totalCredit < 0.02
+          && incoming().totalCredit - incoming().totalDebit < 0.02;
+        allow update: if isValidId(companyId) && isValidId(voucherId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(voucherId)
+          && isFinanceWriter(companyId)
+          && (existing().status == 'DRAFT' || ('batchId' in existing() && existing().batchId is string));
+      }
+
+      // Stock Movements
+      match /stockMovements/{movementId} {
+        allow get: if isValidId(companyId) && isValidId(movementId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(movementId)
+          && isInventoryWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(companyId) && isValidId(movementId) && isCompanyAdmin(companyId);
+      }
+
+      // Bank & Cash Accounts
+      match /bankAccounts/{accountId} {
+        allow get: if isValidId(companyId) && isValidId(accountId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(accountId)
+          && isFinanceWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(accountId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(accountId) && isCompanyAdmin(companyId);
+      }
+
+      // Bank Statement Transactions
+      match /bankTransactions/{txId} {
+        allow get: if isValidId(companyId) && isValidId(txId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(txId)
+          && isFinanceWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(txId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(txId) && isFinanceWriter(companyId);
+      }
+
+      // GSTR-2B Imported Records
+      match /gstr2bRecords/{recId} {
+        allow get: if isValidId(companyId) && isValidId(recId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(recId)
+          && isFinanceWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(recId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(recId) && isFinanceWriter(companyId);
+      }
+
+      // GST Filing Status & Portal Acknowledgements
+      match /gstFilings/{filingId} {
+        allow get: if isValidId(companyId) && isValidId(filingId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(filingId)
+          && isFinanceWriter(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(filingId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && isFinanceWriter(companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // Generic Masters (Units, HSN/SAC, GST Rates, Expense Categories, Cost Centres, Series, ECOs, Terms, FYs)
+      match /masters/{masterId} {
+        allow get: if isValidId(companyId) && isValidId(masterId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(masterId)
+          && (isFinanceWriter(companyId) || isCompanyAdmin(companyId))
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(masterId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && (isFinanceWriter(companyId) || isCompanyAdmin(companyId))
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(masterId) && isCompanyAdmin(companyId);
+      }
+
+      // Audit Logs — Strictly Append-Only
+      match /auditLogs/{logId} {
+        allow get: if isValidId(companyId) && isValidId(logId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(logId)
+          && isMember(companyId)
+          && isValidBaseErpRecord(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

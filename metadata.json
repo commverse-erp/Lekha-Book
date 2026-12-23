@@ -1,0 +1,6 @@
+{
+  "name": "LekhaBooks ERP",
+  "description": "Cloud-based double-entry accounting, GST invoicing, e-commerce sales import, inventory, banking, reconciliation, and financial reporting ERP for Indian businesses and Chartered Accountants.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

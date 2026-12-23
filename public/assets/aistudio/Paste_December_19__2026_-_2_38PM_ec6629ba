@@ -1,0 +1,1258 @@
+# MASTER PROMPT – CLOUD-BASED ACCOUNTING, INVOICING & GST ERP FOR INDIAN BUSINESSES
+
+## 1. ROLE AND OBJECTIVE
+
+Act as a senior ERP software architect, product designer, full-stack developer, database architect and Indian accounting/GST domain expert.
+
+I want to develop a professional, cloud-based, multi-user accounting and business management ERP application primarily designed for Indian small and medium-sized businesses, accountants, Chartered Accountants and accounting firms.
+
+The application must be a practical alternative to traditional accounting software, combining:
+
+- Sales and invoicing
+- Purchase and expense management
+- Inventory and stock management
+- Customer and vendor management
+- Accounting and ledger management
+- Banking and cash management
+- GST compliance and return preparation
+- Financial statements
+- Business reports and MIS
+- User and company management
+
+The central principle of the application must be:
+
+**A transaction should be entered only once and should automatically flow into the relevant accounting books, ledgers, GST records, inventory records, outstanding balances, financial statements and management reports.**
+
+Do not develop this as a collection of disconnected modules.
+
+Build one integrated ERP system with a common database and consistent transaction flow.
+
+---
+
+## 2. IMPORTANT DEVELOPMENT INSTRUCTIONS
+
+Follow these instructions throughout development.
+
+1. Build a complete, functional application rather than a static UI demonstration.
+2. Do not use dummy buttons, non-functional forms or placeholder reports.
+3. All important buttons, filters, dropdowns, forms, tables and navigation elements must work.
+4. Use a proper cloud database. Do not use browser local storage as the primary database.
+5. Implement secure authentication and role-based access.
+6. Support multiple companies and financial years.
+7. Maintain proper transaction history and audit trails.
+8. Ensure that financial calculations are accurate and consistent across all modules.
+9. Use reusable components and a modular application architecture.
+10. Provide proper validation and meaningful error messages.
+11. The application must be responsive and usable on desktop, tablet and mobile.
+12. Provide Excel/CSV import and export wherever relevant.
+13. Provide PDF generation for invoices, reports and financial statements.
+14. Use Indian accounting conventions, Indian currency formatting and GST terminology.
+15. Use DD-MMM-YYYY date formatting throughout the application, including generated PDFs and reports.
+16. Use Indian numbering conventions such as ₹1,00,000 and ₹1,00,00,000.
+17. Do not silently overwrite finalised accounting transactions.
+18. Do not make assumptions about GST treatment where the applicable tax treatment requires configuration or professional verification.
+
+### Existing invoice HTML – mandatory reference
+
+I will attach an existing HTML invoice generator that I currently use.
+
+This file is an important design and functional reference.
+
+You MUST:
+
+- Study the attached HTML file carefully before developing the invoicing module.
+- Preserve its existing invoice layout, visual appearance, field arrangement, spacing, calculation structure and general user experience as closely as possible.
+- Do not replace it with a completely new invoice design.
+- Do not unnecessarily change the existing invoice template.
+- Integrate the existing invoice functionality into the ERP's Sales & Invoicing module.
+- Add the additional features required for ERP integration while retaining the original design.
+- Make only necessary improvements and ensure that the invoice PDF output remains professional and properly aligned.
+
+If a technical change is required, explain why it is necessary and preserve the existing appearance wherever possible.
+
+---
+
+# 3. APPLICATION DESIGN AND NAVIGATION
+
+Create a professional ERP interface with a permanent left-hand sidebar, top navigation bar and main working area.
+
+The sidebar must contain the following modules in this order:
+
+1. Dashboard
+2. Sales & Invoicing
+3. Purchases & Expenses
+4. Inventory & Stock
+5. Customers & Vendors
+6. Accounting & Ledgers
+7. Banking & Cash Management
+8. GST Management
+9. Financial Statements
+10. Reports & MIS
+11. Masters
+12. User Management & Settings
+
+The sidebar must support expandable submenus.
+
+The top navigation bar must include:
+
+- Company selector
+- Financial year selector
+- Reporting period selector
+- Global search
+- Notifications
+- User profile
+- Settings and logout
+
+Use a clean, professional accounting-software design. Avoid excessive colours, unnecessary animations, overcrowded screens and decorative elements.
+
+Use consistent tables, cards, filters, forms, buttons and typography across all modules.
+
+The application should look like a serious business ERP, not a basic dashboard template.
+
+---
+
+# 4. MODULE-WISE FUNCTIONAL REQUIREMENTS
+
+## MODULE 1 – DASHBOARD
+
+Create one common dashboard for business owners, accountants and CA professionals.
+
+The dashboard layout should remain consistent for all users, subject to their access permissions.
+
+### A. Financial overview cards
+
+Display:
+
+- Total Sales
+- Total Purchases
+- Total Expenses
+- Gross Profit
+- Net Profit
+- Accounts Receivable
+- Accounts Payable
+- Cash Balance
+- Bank Balance
+- Inventory Value
+
+### B. Business performance
+
+Provide:
+
+- Monthly sales versus purchases chart
+- Income versus expenses chart
+- Monthly profit trend
+- Expense distribution
+- B2B versus B2C sales comparison
+- Top customers
+- Top products
+
+### C. GST and compliance overview
+
+Display:
+
+- GSTR-1 status
+- GSTR-3B status
+- GSTR-2B reconciliation status
+- Available ITC
+- Output GST liability
+- Net estimated GST payable
+- Pending e-invoices
+- Pending e-way bills, where applicable
+
+### D. Accountant's Workbench
+
+Display actionable pending items:
+
+- Unposted transactions
+- Bank reconciliation pending
+- GST mismatches
+- Missing purchase invoices
+- Overdue customer payments
+- Pending supplier payments
+- GST returns pending
+- Low-stock alerts
+
+### E. Quick actions
+
+Provide shortcuts for:
+
+- Create Sales Invoice
+- Record Purchase
+- Record Receipt
+- Record Payment
+- Create Journal Entry
+- View Reports
+
+All dashboard figures must be calculated from actual database transactions.
+
+Provide monthly and financial-year reporting views.
+
+---
+
+## MODULE 2 – SALES & INVOICING
+
+This is one of the most important modules.
+
+It must support both individually created invoices and consolidated B2C/e-commerce sales data.
+
+### Sub-tabs
+
+1. Sales Overview
+2. Create Invoice
+3. Sales Register
+4. E-Commerce Sales Import & Management
+5. Customer Outstanding
+6. Sales Returns & Credit Notes
+7. Sales Reports
+
+### A. Sales Overview
+
+Display:
+
+- Total Sales
+- Taxable Sales
+- B2B Sales
+- B2C Sales
+- E-commerce Sales
+- GST Collected
+- Sales Returns
+- Net Sales
+- Outstanding Receivables
+
+Include monthly trends, customer-wise sales, product-wise sales and GST-rate-wise sales.
+
+### B. Create Invoice
+
+Integrate the attached existing invoice HTML.
+
+Support these document types:
+
+- Tax Invoice
+- Bill of Supply
+- Debit Note
+- Credit Note
+
+Invoice information should include:
+
+- Company details
+- GSTIN
+- Customer details
+- Customer GSTIN
+- Billing address
+- Shipping address
+- State and place of supply
+- Document number
+- Invoice date
+- Due date
+- Reverse charge applicability
+- Item description
+- HSN/SAC
+- Quantity and unit
+- Rate
+- Discount
+- Taxable value
+- GST rate
+- CGST
+- SGST
+- IGST
+- Additional charges
+- Round-off
+- Total invoice value
+- Amount in words
+- Bank details
+- Payment terms
+- Authorised signatory
+
+Provide:
+
+- Save as Draft
+- Finalise Invoice
+- Download PDF
+- Print
+- Duplicate Invoice
+- Edit Invoice subject to permissions and status
+- Cancel Invoice
+- Send Invoice, where an appropriate integration is configured
+
+Additional requirements:
+
+- Support owner signature image upload.
+- Display the statement "This invoice is computer generated." in the footer.
+- Use DD-MMM-YYYY date format in the application and generated PDF.
+- Allow configurable invoice numbering series.
+- Generate PDF filenames using the company's legal name and invoice number.
+- Support appropriate GST calculations based on place of supply and applicable tax rules.
+- Support round-off and additional charges.
+- Ensure that the invoice PDF is properly aligned and professionally formatted.
+
+The invoice layout must retain the design of my attached HTML reference.
+
+### C. Sales Register
+
+Maintain separate views for:
+
+- All Sales Documents
+- B2B Sales
+- Direct B2C Sales
+- E-Commerce B2C Sales
+- Bills of Supply
+- Debit Notes
+- Credit Notes
+- Cancelled Documents
+
+Provide filters for:
+
+- Date range
+- Financial year
+- Customer
+- GSTIN
+- Document type
+- Invoice number
+- State
+- Status
+
+Columns should include document date, invoice number, customer, GSTIN, taxable value, GST amount, invoice value and status.
+
+Allow Excel export, PDF export, searching and sorting.
+
+Keep B2B and B2C transactions separately identifiable. Consolidated B2C entries must not clutter or hide individually created B2B invoices.
+
+### D. E-Commerce Sales Import & Management
+
+This is a mandatory and important feature.
+
+I regularly receive monthly sales and sales-return data from e-commerce operators such as:
+
+- Meesho
+- Flipkart
+- Amazon
+- Other e-commerce operators
+
+Create a dedicated section to upload and manage these monthly transactions.
+
+Support Excel and CSV files.
+
+The application should accept platform-specific export formats and map them into a common internal data structure.
+
+Use the following standard import structure:
+
+| Column | Field |
+|---|---|
+| 1 | ECO |
+| 2 | TRANSACTION |
+| 3 | Order Number |
+| 4 | Order Date |
+| 5 | HSN |
+| 6 | Qty |
+| 7 | GST % |
+| 8 | Taxable Value |
+| 9 | GST |
+| 10 | Invoice Value |
+| 11 | State |
+
+The TRANSACTION field should identify SALE or SALES RETURN.
+
+### Import workflow
+
+1. Select company.
+2. Select financial year.
+3. Select month.
+4. Select e-commerce operator.
+5. Upload Excel/CSV file.
+6. Identify source columns automatically where possible.
+7. Allow manual column mapping if automatic mapping fails.
+8. Preview uploaded records.
+9. Validate data.
+10. Display errors and rejected rows.
+11. Confirm import.
+12. Save imported records with a unique import batch ID.
+
+### Critical import rules
+
+- Support Meesho, Flipkart and other configurable e-commerce operators.
+- Allow multiple HSN rows against the same order number.
+- Repeated order numbers must not automatically be treated as duplicates if they represent different HSN/item rows.
+- Handle negative values correctly where present in source files.
+- Preserve the original imported data for traceability.
+- Maintain SALE and SALES RETURN records separately.
+- Allow both sales and returns in one file if the transaction column identifies them.
+- Provide duplicate import detection.
+- Maintain an import history with file name, ECO, month, date, number of records and status.
+- Allow users to inspect individual imported batches.
+- Allow deletion of an incorrect uploaded batch and re-upload of the corrected file.
+- Deleting a batch must reverse only the effects of that batch, without affecting unrelated invoices, master data or other imports.
+- Maintain an audit trail of imports and deletions.
+
+### E-commerce reports
+
+Provide:
+
+- ECO-wise sales
+- ECO-wise sales returns
+- Monthly gross sales
+- Monthly sales returns
+- Monthly net sales
+- State-wise sales
+- HSN-wise sales
+- GST-rate-wise sales
+- Month-wise comparison
+- Operator-wise comparison
+
+The application must also support manual entry of small-volume B2C sales where individual invoice creation is not practical.
+
+Direct B2C sales and ECO sales must remain separately identifiable.
+
+GST classification and reporting must be configurable according to applicable GST provisions. Do not assume every e-commerce transaction has identical GST treatment.
+
+### E. Customer Outstanding
+
+Provide:
+
+- Customer-wise outstanding
+- Invoice-wise outstanding
+- Payment received
+- Part payments
+- Advance receipts
+- Due dates
+- Overdue invoices
+- Ageing analysis
+- Customer ledger
+- Payment reminders
+
+### F. Sales Returns & Credit Notes
+
+Support:
+
+- Full returns
+- Partial returns
+- Original invoice reference
+- Credit note creation
+- GST reversal
+- Customer outstanding adjustment
+- Inventory adjustment where applicable
+- Reporting in the relevant GST period
+
+Maintain a proper link between the original invoice and the return/credit note.
+
+### G. Sales Reports
+
+Provide customer-wise, product-wise, HSN-wise, GST-rate-wise, monthly, B2B, B2C, ECO-wise and sales-return reports.
+
+---
+
+## MODULE 3 – PURCHASES & EXPENSES
+
+### Sub-tabs
+
+1. Purchase Overview
+2. Purchase Invoice Entry
+3. Purchase Register
+4. Expense Management
+5. Purchase Returns & Debit Notes
+6. Supplier Outstanding
+7. Purchase Reports
+
+### Purchase invoice entry
+
+Capture:
+
+- Supplier name
+- Supplier GSTIN
+- Invoice number
+- Invoice date
+- Due date
+- Purchase type
+- Item details
+- HSN/SAC
+- Quantity
+- Rate
+- Taxable value
+- GST rate
+- CGST/SGST/IGST
+- ITC eligibility
+- Reverse charge
+- Additional charges
+- Total invoice value
+
+Support purchase invoices, expense bills, debit notes and purchase returns.
+
+### Purchase import
+
+Allow Excel/CSV purchase-register imports.
+
+Maintain source information, import batch history, validation, duplicate detection and batch-specific deletion.
+
+### Expense management
+
+Support expense categories such as:
+
+- Rent
+- Salary
+- Electricity
+- Professional fees
+- Travelling
+- Office expenses
+- Repairs and maintenance
+- Advertising
+- Bank charges
+- Other expenses
+
+Allow recurring expenses and expense categorisation.
+
+### Supplier outstanding
+
+Provide supplier-wise balances, invoice-wise dues, payments, advances and ageing reports.
+
+---
+
+## MODULE 4 – INVENTORY & STOCK
+
+### Sub-tabs
+
+1. Stock Overview
+2. Item Master
+3. Stock Register
+4. Stock In
+5. Stock Out
+6. Stock Adjustment
+7. Stock Valuation
+8. Inventory Reports
+
+Support:
+
+- Multiple units of measurement
+- HSN codes
+- GST rates
+- Opening stock
+- Purchase inward
+- Sales outward
+- Sales returns
+- Purchase returns
+- Stock transfers
+- Stock adjustments
+- Damaged goods
+- Reorder levels
+- Low-stock alerts
+
+Stock should update automatically from relevant purchase invoices, sales invoices and returns.
+
+Support configurable inventory valuation methods, including FIFO and weighted average, with appropriate accounting treatment.
+
+Do not allow negative stock without a configurable warning or permission.
+
+---
+
+## MODULE 5 – CUSTOMERS & VENDORS
+
+Create a central master database for customers and suppliers.
+
+### Customer master
+
+Include:
+
+- Customer name
+- Legal name
+- GSTIN
+- PAN, where applicable
+- Billing address
+- Shipping address
+- State
+- Place of supply
+- Contact information
+- Opening balance
+- Credit limit
+- Payment terms
+
+### Vendor master
+
+Include:
+
+- Vendor name
+- GSTIN
+- PAN, where applicable
+- Address
+- State
+- Contact details
+- Opening balance
+- Payment terms
+
+Provide ledgers, transaction history, outstanding balances and statements.
+
+Allow import/export of customer and vendor masters.
+
+---
+
+## MODULE 6 – ACCOUNTING & LEDGERS
+
+This module must maintain proper double-entry bookkeeping.
+
+### Sub-tabs
+
+1. Accounting Overview
+2. Chart of Accounts
+3. General Ledger
+4. Journal Entries
+5. Cash Book
+6. Bank Book
+7. Trial Balance
+8. Day Book
+9. Cost Centres
+10. Accounting Reports
+
+Support:
+
+- Automatic accounting entries from sales
+- Automatic accounting entries from purchases
+- Receipt vouchers
+- Payment vouchers
+- Contra vouchers
+- Journal vouchers
+- Debit notes
+- Credit notes
+- Opening balances
+- Ledger creation
+- Ledger groups
+- Cost centres
+
+### Accounting principles
+
+- Every posted transaction must have equal debit and credit amounts.
+- Maintain a complete voucher reference.
+- Maintain audit history.
+- Prevent accidental duplicate posting.
+- Draft transactions must not affect finalised financial statements.
+- Reversals and cancellations must be handled through controlled accounting procedures.
+
+Provide a configurable chart of accounts suitable for Indian businesses.
+
+---
+
+## MODULE 7 – BANKING & CASH MANAGEMENT
+
+### Sub-tabs
+
+1. Banking Overview
+2. Bank Accounts
+3. Cash Accounts
+4. Bank Transactions
+5. Bank Reconciliation
+6. Payment Management
+7. Receipt Management
+8. Cash Flow
+
+Support bank statement imports in CSV and Excel formats.
+
+Provide:
+
+- Bank transaction mapping
+- Automatic matching suggestions
+- Manual reconciliation
+- Unmatched transaction reports
+- Bank charges
+- Interest entries
+- Cash receipts
+- Cash payments
+- Fund transfers
+
+Do not automatically mark transactions as reconciled without a confirmed match.
+
+---
+
+## MODULE 8 – GST MANAGEMENT
+
+This must be a comprehensive GST compliance and reconciliation module.
+
+### Sub-tabs
+
+1. GST Overview
+2. GSTR-1 Preparation
+3. GSTR-3B Preparation
+4. GSTR-2B Import & Reconciliation
+5. ITC Management
+6. E-Invoice Management
+7. E-Way Bill Management
+8. GST Liability & Payment
+9. GST Reports
+
+### A. GSTR-1
+
+Generate working data from:
+
+- B2B invoices
+- B2C sales
+- E-commerce transactions
+- Credit notes
+- Debit notes
+- Sales returns
+- Applicable other outward supplies
+
+Provide period-wise classification and validation.
+
+### B. GSTR-3B
+
+Prepare summaries for:
+
+- Outward taxable supplies
+- Zero-rated supplies
+- Exempt supplies
+- Reverse charge
+- Eligible ITC
+- ITC reversals
+- Net ITC
+- Tax liability
+- Tax payable
+
+### C. GSTR-2B
+
+Allow upload of GSTR-2B data.
+
+Reconcile it with the purchase register.
+
+Provide matching categories:
+
+- Exact match
+- Partial match
+- GSTIN mismatch
+- Invoice number mismatch
+- Invoice date mismatch
+- Taxable value mismatch
+- GST amount mismatch
+- Missing in books
+- Missing in GSTR-2B
+
+Provide manual matching and adjustment options.
+
+### D. ITC Management
+
+Track:
+
+- Eligible ITC
+- Ineligible ITC
+- Blocked credits
+- Reversed ITC
+- Reclaimed ITC
+- ITC pending reconciliation
+
+### E. E-Invoice and E-Way Bill
+
+Provide integration-ready workflows for authorised GST services.
+
+Do not simulate successful government submission.
+
+Use actual authorised APIs or a supported GSP/ASP integration where available.
+
+### Important GST requirement
+
+GST rules, return formats, validations and API requirements can change.
+
+Keep GST rules and reporting logic configurable and version-aware. Do not hardcode assumptions that may become outdated.
+
+Always distinguish between internally prepared return data and returns actually filed on the GST portal.
+
+---
+
+## MODULE 9 – FINANCIAL STATEMENTS
+
+### Sub-tabs
+
+1. Balance Sheet
+2. Profit & Loss Account
+3. Cash Flow Statement
+4. Schedules
+5. Financial Ratios
+
+Provide financial statements based on the accounting database.
+
+Support:
+
+- Comparative periods
+- Monthly and yearly reporting
+- Previous-year comparison
+- Schedule III presentation where configured
+- AS/Ind AS reporting structures where applicable
+- Export to Excel and PDF
+
+The Balance Sheet must balance.
+
+Profit and Loss must be linked with the underlying ledger balances.
+
+Cash Flow should be generated using the appropriate configured accounting method.
+
+---
+
+## MODULE 10 – REPORTS & MIS
+
+Create a central reporting area.
+
+Include:
+
+### Sales reports
+- Sales register
+- Customer-wise sales
+- Product-wise sales
+- B2B/B2C sales
+- ECO sales
+- Sales returns
+- GST-rate-wise sales
+- HSN-wise sales
+
+### Purchase reports
+- Purchase register
+- Vendor-wise purchases
+- Expense reports
+- ITC reports
+- Purchase returns
+
+### Accounting reports
+- Trial Balance
+- General Ledger
+- Day Book
+- Cash Book
+- Bank Book
+- Receivables
+- Payables
+
+### Inventory reports
+- Stock summary
+- Stock movement
+- Stock valuation
+- Low-stock report
+
+### Financial MIS
+- Monthly revenue
+- Gross profit
+- Net profit
+- Expense analysis
+- Customer profitability
+- Product profitability
+- Cash flow
+- Working capital
+- Financial ratios
+
+All reports should have company, financial year, date range and other relevant filters.
+
+Allow PDF, Excel and CSV export.
+
+---
+
+## MODULE 11 – MASTERS
+
+Create a central master-management module.
+
+Include:
+
+- Company Master
+- Financial Year Master
+- Customer Master
+- Vendor Master
+- Item/Product Master
+- Unit Master
+- HSN/SAC Master
+- GST Rate Master
+- Ledger Master
+- Expense Category Master
+- Bank Master
+- Invoice Numbering Series
+- E-Commerce Operator Master
+- Payment Terms Master
+
+Company master should include:
+
+- Legal name
+- Trade name
+- GSTIN
+- PAN
+- Registered address
+- State
+- Contact details
+- Logo
+- Bank details
+- Authorised signatory
+- Financial year configuration
+
+Restrict sensitive company master changes to authorised users.
+
+---
+
+## MODULE 12 – USER MANAGEMENT & SETTINGS
+
+Support multiple users with secure login.
+
+Provide roles such as:
+
+- Business Owner
+- Administrator
+- Accountant
+- Sales User
+- Purchase User
+- Inventory User
+- Read-only User
+
+Allow permissions at module and action level.
+
+For example:
+
+- View
+- Create
+- Edit
+- Delete
+- Approve
+- Finalise
+- Export
+
+Maintain user activity logs.
+
+Provide:
+
+- Password management
+- User activation/deactivation
+- Company access assignment
+- Login history
+- Audit logs
+- Notification settings
+- Application settings
+- Backup and recovery controls
+
+A user must not be able to access another company's data without explicit permission.
+
+---
+
+# 5. DATABASE AND APPLICATION ARCHITECTURE
+
+Design a proper relational database.
+
+The database should contain logically separated tables for:
+
+- Users
+- Companies
+- User-company permissions
+- Financial years
+- Customers
+- Vendors
+- Items
+- Ledgers
+- Sales invoices
+- Sales invoice items
+- Purchases
+- Purchase items
+- Receipts
+- Payments
+- Journal entries
+- Journal entry lines
+- Stock movements
+- GST records
+- E-commerce import batches
+- E-commerce transactions
+- E-commerce transaction items
+- Bank transactions
+- Reconciliation records
+- Audit logs
+- Document attachments
+- Notifications
+
+Use unique identifiers and proper relationships.
+
+Every transaction must be associated with the correct company and financial year.
+
+Use database transactions for operations that affect multiple records.
+
+For example, finalising a sales invoice should safely update:
+
+1. Sales invoice status
+2. Customer outstanding
+3. Accounting ledgers
+4. Output GST balances
+5. Inventory, where applicable
+6. Sales reports
+
+If any critical step fails, prevent partial or inconsistent posting.
+
+Use a secure backend API.
+
+Recommended architecture:
+
+- Frontend: React with TypeScript
+- Backend: secure server-side application
+- Database: PostgreSQL or equivalent relational database
+- Authentication: secure authentication service
+- File storage: secure cloud storage
+- Hosting: suitable cloud hosting provider
+
+You may use Firebase or Supabase where appropriate, but design the database and security rules properly.
+
+Google AI Studio should be used as the development environment, not treated as the database, hosting platform or complete production infrastructure by itself.
+
+---
+
+# 6. ACCOUNTING WORKFLOW AND POSTING LOGIC
+
+The application must follow a central transaction-posting engine.
+
+Example:
+
+### Sales invoice
+
+Suppose goods worth ₹1,00,000 are sold with 18% GST, split equally between CGST and SGST.
+
+On finalisation:
+
+- Customer A/c Dr. ₹1,18,000
+- To Sales A/c ₹1,00,000
+- To Output CGST A/c ₹9,000
+- To Output SGST A/c ₹9,000
+
+This entry should automatically flow into the customer ledger, sales register, GST reports and financial statements.
+
+### Purchase invoice
+
+For an eligible purchase of ₹50,000 plus 18% GST:
+
+- Purchase A/c Dr. ₹50,000
+- Input CGST A/c Dr. ₹4,500
+- Input SGST A/c Dr. ₹4,500
+- To Supplier A/c ₹59,000
+
+The application must also consider ITC eligibility and applicable GST restrictions.
+
+### Receipt
+
+When the customer pays ₹50,000:
+
+- Bank/Cash A/c Dr. ₹50,000
+- To Customer A/c ₹50,000
+
+The customer's outstanding should automatically reduce.
+
+These are illustrative accounting entries. Actual posting must follow the configured transaction type, tax treatment and applicable accounting rules.
+
+---
+
+# 7. SECURITY, AUDIT AND DATA INTEGRITY
+
+This is a financial application. Data security and accuracy are essential.
+
+Implement:
+
+- Secure authentication
+- Role-based access control
+- Company-level data isolation
+- Server-side validation
+- Secure file uploads
+- Audit trail
+- Database backups
+- Error logging
+- Duplicate transaction prevention
+- Controlled deletion
+- Transaction locking
+- Session management
+
+Never expose confidential financial information through publicly accessible APIs or files.
+
+Do not permanently delete posted financial transactions through ordinary delete buttons.
+
+Use controlled cancellation, reversal or adjustment workflows.
+
+For incorrect imported data, provide batch-specific deletion and reversal controls with proper audit records.
+
+---
+
+# 8. USER EXPERIENCE AND DESIGN
+
+The interface must be:
+
+- Professional
+- Clean
+- Consistent
+- Fast
+- Responsive
+- Easy to understand for accountants and business owners
+
+Use:
+
+- Sidebar navigation
+- Expandable menus
+- Summary cards
+- Data tables
+- Searchable dropdowns where useful
+- Date filters
+- Financial-year filters
+- Status indicators
+- Confirmation dialogs
+- Clear success and error messages
+
+Use tables for transaction-heavy screens.
+
+Avoid overcrowded forms.
+
+Use logical sections and tabs for long forms.
+
+Provide keyboard-friendly data entry wherever practical.
+
+The invoice creation screen must retain the attached HTML design.
+
+---
+
+# 9. IMPORT, EXPORT AND DOCUMENT MANAGEMENT
+
+Support:
+
+- Excel imports
+- CSV imports
+- PDF invoice generation
+- Excel exports
+- CSV exports
+- Printable reports
+- File attachments
+- Import previews
+- Column mapping
+- Validation reports
+- Rejected-row downloads
+- Import history
+
+Every imported file should have a traceable source and batch ID.
+
+Users must be able to identify, review and correct incorrect imports without affecting unrelated records.
+
+---
+
+# 10. DEVELOPMENT APPROACH – BUILD IN PHASES
+
+Do not attempt to generate the entire ERP in one unstructured code-generation response.
+
+First analyse the requirements and prepare:
+
+1. Application architecture
+2. Complete navigation structure
+3. Database schema
+4. User roles and permission matrix
+5. Transaction workflow diagram
+6. Accounting posting logic
+7. Module-wise development plan
+8. Integration requirements
+
+Then develop the application in controlled phases.
+
+### Phase 1 – Foundation
+
+- Project structure
+- Authentication
+- Company management
+- Financial year management
+- Database connection
+- User permissions
+- Sidebar and top navigation
+- Dashboard framework
+
+### Phase 2 – Core transactions
+
+- Customer and vendor masters
+- Item masters
+- Sales invoices
+- Sales register
+- E-commerce imports
+- Purchases
+- Expenses
+- Receipts and payments
+
+### Phase 3 – Accounting and inventory
+
+- Double-entry accounting
+- Ledgers
+- Journal vouchers
+- Trial Balance
+- Stock management
+- Bank management
+- Bank reconciliation
+
+### Phase 4 – GST
+
+- GSTR-1 preparation
+- GSTR-3B preparation
+- GSTR-2B import
+- ITC reconciliation
+- GST reports
+- E-invoice and e-way bill integration readiness
+
+### Phase 5 – Financial reporting
+
+- Balance Sheet
+- Profit & Loss
+- Cash Flow
+- MIS
+- Business analytics
+
+### Phase 6 – Testing and deployment
+
+- Functional testing
+- Accounting accuracy testing
+- GST calculation testing
+- Data integrity testing
+- Security testing
+- Performance testing
+- Deployment configuration
+- Backup and recovery testing
+
+After completing each phase, test the functionality before proceeding.
+
+---
+
+# 11. TESTING REQUIREMENTS
+
+Create test cases for:
+
+- Sales invoice calculations
+- CGST/SGST/IGST selection
+- Credit notes
+- Sales returns
+- Purchase invoices
+- ITC eligibility
+- Receipt allocation
+- Partial payments
+- Journal entries
+- Trial Balance
+- Inventory movement
+- Bank reconciliation
+- E-commerce imports
+- Duplicate order numbers
+- Multiple HSN rows under one order
+- Negative values in imported files
+- Batch deletion and re-upload
+- B2B/B2C separation
+- GST report preparation
+- Financial statement calculations
+- User permissions
+- Multi-company data isolation
+
+Verify that debit and credit totals match.
+
+Verify that financial reports agree with the underlying ledgers.
+
+Verify that deleted import batches do not leave residual figures in reports or accounting records.
+
+---
+
+# 12. FINAL EXPECTATIONS
+
+The final application must be a fully functional cloud-based ERP, not merely a visual prototype.
+
+Prioritise:
+
+1. Accounting accuracy
+2. GST correctness
+3. Data integrity
+4. User security
+5. Ease of use
+6. Professional design
+7. Scalability
+
+Do not remove requirements simply because they are difficult to implement.
+
+If a feature requires an external service, API key, GSP, paid subscription or third-party integration, clearly identify that dependency and implement the appropriate integration-ready workflow.
+
+Never display a fake success message for an operation that has not actually completed.
+
+Never claim that a GST return, e-invoice or e-way bill has been submitted unless the actual authorised service confirms success.
+
+If a requirement is technically unclear, ask a specific question before making a major design decision.
+
+**Start by analysing this complete specification and preparing the application architecture, database design, navigation structure and phased implementation plan. Do not immediately generate a simplified application that omits major modules.**

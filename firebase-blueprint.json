@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ERP user profile stored privately per user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "activeCompanyId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "CompanyAccess": {
+      "title": "CompanyAccess",
+      "description": "Index document linking a user UID to a company they are permitted to access.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "ACCOUNTANT", "SALES", "PURCHASE", "INVENTORY", "READ_ONLY"] },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "companyName", "role", "userId", "createdAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Legal entity managed within the ERP with GST, banking, signatory, and accounting settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legalName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "tradeName": { "type": "string", "maxLength": 180 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "pan": { "type": "string", "maxLength": 15 },
+        "address": { "type": "string", "maxLength": 500 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "stateCode": { "type": "string", "minLength": 2, "maxLength": 2 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "bankAccountNo": { "type": "string", "maxLength": 40 },
+        "bankIfsc": { "type": "string", "maxLength": 20 },
+        "bankBranch": { "type": "string", "maxLength": 120 },
+        "signatoryName": { "type": "string", "maxLength": 120 },
+        "signatureDataUrl": { "type": "string", "maxLength": 150000 },
+        "logoDataUrl": { "type": "string", "maxLength": 150000 },
+        "valuationMethod": { "type": "string", "enum": ["FIFO", "WEIGHTED_AVG"] },
+        "allowNegativeStock": { "type": "boolean" },
+        "invoicePrefix": { "type": "string", "maxLength": 20 },
+        "creditNotePrefix": { "type": "string", "maxLength": 20 },
+        "debitNotePrefix": { "type": "string", "maxLength": 20 },
+        "bosPrefix": { "type": "string", "maxLength": 20 },
+        "activeFinancialYear": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "gstConfigVersion": { "type": "string", "maxLength": 40 },
+        "paymentTermsDefault": { "type": "string", "maxLength": 300 },
+        "declarationText": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "legalName", "state", "stateCode", "activeFinancialYear", "createdAt", "updatedAt"]
+    },
+    "CompanyMember": {
+      "title": "CompanyMember",
+      "description": "Role-based access membership record for a user within a company.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "ACCOUNTANT", "SALES", "PURCHASE", "INVENTORY", "READ_ONLY"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "ErpRecord": {
+      "title": "ErpRecord",
+      "description": "Company-scoped accounting, master, inventory, GST, banking, or audit record.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "financialYear": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by auth UID."
+    },
+    "/users/{uid}/companyAccess/{companyId}": {
+      "schema": { "$ref": "#/entities/CompanyAccess" },
+      "description": "Per-user list of accessible companies."
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Top-level company master documents."
+    },
+    "/companies/{companyId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/CompanyMember" },
+      "description": "RBAC membership records controlling access to company subcollections."
+    },
+    "/companies/{companyId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Customer and vendor master records."
+    },
+    "/companies/{companyId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Inventory and service items with HSN, GST rate, and stock levels."
+    },
+    "/companies/{companyId}/ledgers/{ledgerId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Chart of Accounts ledgers and opening balances."
+    },
+    "/companies/{companyId}/salesInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Sales Tax Invoices, Bills of Supply, Credit Notes, and Debit Notes."
+    },
+    "/companies/{companyId}/ecoBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "E-Commerce monthly import batch headers."
+    },
+    "/companies/{companyId}/ecoTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Individual imported E-Commerce SALE and SALES RETURN rows."
+    },
+    "/companies/{companyId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Purchase invoices, expense bills, debit notes, and purchase returns."
+    },
+    "/companies/{companyId}/purchaseBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Purchase register import batches."
+    },
+    "/companies/{companyId}/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Balanced double-entry Journal, Receipt, Payment, and Contra vouchers."
+    },
+    "/companies/{companyId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Audit trail of stock inward, outward, return, and adjustment movements."
+    },
+    "/companies/{companyId}/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Bank and cash account masters linked to Chart of Accounts."
+    },
+    "/companies/{companyId}/bankTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Imported bank statement transactions and reconciliation matches."
+    },
+    "/companies/{companyId}/gstr2bRecords/{recId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Imported GSTR-2B supplier rows and reconciliation status."
+    },
+    "/companies/{companyId}/gstFilings/{filingId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "GSTR-1 and GSTR-3B preparation & portal filing acknowledgement logs."
+    },
+    "/companies/{companyId}/masters/{masterId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Units, HSN/SAC, GST rates, expense categories, cost centres, invoice series, ECO operators, payment terms, financial years."
+    },
+    "/companies/{companyId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ErpRecord" },
+      "description": "Immutable audit trail for all ERP transactions and imports."
+    }
+  }
+}
