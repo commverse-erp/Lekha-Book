@@ -305,9 +305,62 @@ export interface CompanyMember {
   id: string;
   uid: string;
   email: string;
+  loginId?: string;
+  authProvider?: 'GOOGLE' | 'PASSWORD';
+  inviteId?: string;
   displayName: string;
   role: UserRole;
+  customRoleId?: string;
+  customRoleName?: string;
   active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CompanyInvite {
+  id: string;
+  companyId: string;
+  companyName: string;
+  gstin?: string;
+  email: string;
+  displayName: string;
+  role: BaseAssignableRole;
+  customRoleId?: string;
+  customRoleName?: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REVOKED';
+  invitedBy: string;
+  invitedByEmail?: string;
+  acceptedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type BaseAssignableRole =
+  | UserRole.ADMIN
+  | UserRole.ACCOUNTANT
+  | UserRole.SALES
+  | UserRole.PURCHASE
+  | UserRole.INVENTORY
+  | UserRole.READ_ONLY;
+
+export const BASE_ASSIGNABLE_ROLES: { value: BaseAssignableRole; label: string; desc: string }[] = [
+  { value: UserRole.ADMIN, label: 'Admin', desc: 'Full workspace & user management access' },
+  { value: UserRole.ACCOUNTANT, label: 'Accountant', desc: 'Full accounting, GST, banking, sales & purchases' },
+  { value: UserRole.SALES, label: 'Sales', desc: 'Sales invoices, parties & read-only inventory' },
+  { value: UserRole.PURCHASE, label: 'Purchase', desc: 'Purchases, expenses, parties & read-only inventory' },
+  { value: UserRole.INVENTORY, label: 'Inventory', desc: 'Stock items, adjustments & inventory reports' },
+  { value: UserRole.READ_ONLY, label: 'Read Only', desc: 'View & export access only (no edits)' },
+];
+
+export interface CustomRole {
+  id: string;
+  companyId: string;
+  key: string;
+  name: string;
+  description?: string;
+  baseRole: BaseAssignableRole;
+  permissions: Record<ModuleKey, RolePermission>;
+  createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -817,6 +870,32 @@ export type ModuleKey =
   | 'masters'
   | 'settings';
 
+export const ALL_MODULE_KEYS: { key: ModuleKey; label: string }[] = [
+  { key: 'dashboard', label: 'Dashboard' },
+  { key: 'sales', label: 'Sales & Invoicing' },
+  { key: 'purchases', label: 'Purchases & Expenses' },
+  { key: 'inventory', label: 'Inventory' },
+  { key: 'parties', label: 'Parties & Ledgers' },
+  { key: 'accounting', label: 'Accounting' },
+  { key: 'banking', label: 'Banking & Recon' },
+  { key: 'gst', label: 'GST Compliance' },
+  { key: 'statements', label: 'Financial Statements' },
+  { key: 'reports', label: 'Reports' },
+  { key: 'masters', label: 'Masters' },
+  { key: 'settings', label: 'Settings & Users' },
+];
+
+export function buildModulePermissionsForRole(role: UserRole): Record<ModuleKey, RolePermission> {
+  const matrix = ROLE_PERMISSION_MATRIX[role] || ROLE_PERMISSION_MATRIX[UserRole.READ_ONLY];
+  const empty: RolePermission = { view: false, create: false, edit: false, delete: false, finalise: false, export: false };
+  const result = {} as Record<ModuleKey, RolePermission>;
+  for (const mod of ALL_MODULE_KEYS) {
+    const src = matrix.all || matrix[mod.key] || empty;
+    result[mod.key] = { ...src };
+  }
+  return result;
+}
+
 export interface NavItem {
   key: ModuleKey;
   label: string;
@@ -983,4 +1062,6 @@ export interface ErpDataBundle {
   masters: MasterItem[];
   auditLogs: AuditLog[];
   members: CompanyMember[];
+  roles: CustomRole[];
+  invites: CompanyInvite[];
 }

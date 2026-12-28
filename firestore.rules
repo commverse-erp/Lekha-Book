@@ -29,8 +29,24 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isPasswordUser() {
+      return isSignedIn()
+        && 'firebase' in request.auth.token
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function isAllowedUser() {
+      return isVerified() || isPasswordUser();
+    }
+
+    function verifiedEmailLower() {
+      return isVerified() && 'email' in request.auth.token && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
     function isOwnerUser(uid) {
-      return isVerified() && request.auth.uid == uid;
+      return isAllowedUser() && request.auth.uid == uid;
     }
 
     function memberPath(companyId, uid) {
@@ -38,7 +54,7 @@ service cloud.firestore {
     }
 
     function isMember(companyId) {
-      return isVerified()
+      return isAllowedUser()
         && exists(memberPath(companyId, request.auth.uid))
         && get(memberPath(companyId, request.auth.uid)).data.active == true;
     }
@@ -153,12 +169,50 @@ service cloud.firestore {
 
     function isValidCompanyMember(data, memberId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'loginId', 'authProvider', 'inviteId', 'displayName', 'role', 'customRoleId', 'customRoleName', 'active', 'createdAt', 'updatedAt'])
         && data.uid == memberId
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isValidOptStr(data, 'loginId', 180)
+        && (!('authProvider' in data) || data.authProvider in ['GOOGLE', 'PASSWORD'])
+        && isValidOptStr(data, 'inviteId', 128)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.role in ['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'PURCHASE', 'INVENTORY', 'READ_ONLY']
+        && isValidOptStr(data, 'customRoleId', 128)
+        && isValidOptStr(data, 'customRoleName', 80)
         && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyInvite(data) {
+      return data.keys().hasAll(['companyId', 'companyName', 'email', 'displayName', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'companyName', 'gstin', 'email', 'displayName', 'role', 'customRoleId', 'customRoleName', 'status', 'invitedBy', 'invitedByEmail', 'acceptedBy', 'createdAt', 'updatedAt'])
+        && data.companyId is string && isValidId(data.companyId)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 180
+        && isValidOptStr(data, 'gstin', 20)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['ADMIN', 'ACCOUNTANT', 'SALES', 'PURCHASE', 'INVENTORY', 'READ_ONLY']
+        && isValidOptStr(data, 'customRoleId', 128)
+        && isValidOptStr(data, 'customRoleName', 80)
+        && data.status in ['PENDING', 'ACCEPTED', 'REVOKED']
+        && data.invitedBy is string && data.invitedBy.size() >= 1 && data.invitedBy.size() <= 128
+        && isValidOptStr(data, 'invitedByEmail', 180)
+        && isValidOptStr(data, 'acceptedBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomRole(data, companyId) {
+      return data.keys().hasAll(['companyId', 'key', 'name', 'baseRole', 'permissions', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'key', 'name', 'description', 'baseRole', 'permissions', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.companyId == companyId
+        && data.key is string && data.key.size() >= 2 && data.key.size() <= 60 && data.key.matches('^[A-Z0-9_]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isValidOptStr(data, 'description', 300)
+        && data.baseRole in ['ADMIN', 'ACCOUNTANT', 'SALES', 'PURCHASE', 'INVENTORY', 'READ_ONLY']
+        && data.permissions is map && data.permissions.size() >= 1 && data.permissions.size() <= 16
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -195,24 +249,79 @@ service cloud.firestore {
         allow get: if isValidId(uid) && isValidId(companyId) && isOwnerUser(uid);
         allow list: if isOwnerUser(uid) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(uid) && isValidId(companyId)
-          && isOwnerUser(uid)
           && isValidCompanyAccess(incoming(), uid, companyId)
           && incoming().createdAt == request.time
           && (
-            (incoming().role == 'OWNER' && existsAfter(/databases/$(database)/documents/companies/$(companyId)) && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == uid)
-            || isCompanyAdmin(companyId)
+            (isOwnerUser(uid) && incoming().role == 'OWNER' && existsAfter(/databases/$(database)/documents/companies/$(companyId)) && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == uid)
+            || (isCompanyAdmin(companyId) && incoming().role != 'OWNER')
+            || (isOwnerUser(uid)
+              && isVerified()
+              && incoming().role != 'OWNER'
+              && existsAfter(memberPath(companyId, uid))
+              && getAfter(memberPath(companyId, uid)).data.role == incoming().role
+              && getAfter(memberPath(companyId, uid)).data.active == true)
           );
         allow update: if isValidId(uid) && isValidId(companyId)
-          && isOwnerUser(uid)
           && isValidCompanyAccess(incoming(), uid, companyId)
           && incoming().companyId == existing().companyId
           && incoming().userId == existing().userId
-          && incoming().role == existing().role
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'gstin']);
+          && (
+            (isOwnerUser(uid)
+              && incoming().role == existing().role
+              && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'gstin']))
+            || (isCompanyAdmin(companyId)
+              && existing().role != 'OWNER'
+              && incoming().role != 'OWNER'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'companyName', 'gstin']))
+          );
         allow delete: if isValidId(uid) && isValidId(companyId)
-          && (isOwnerUser(uid) || isCompanyAdmin(companyId));
+          && (isOwnerUser(uid) || (isCompanyAdmin(companyId) && existing().role != 'OWNER'));
       }
+    }
+
+    // ── Company Google Email Invites ─────────────────────────────────────────
+    match /companyInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified()
+        && (existing().email == verifiedEmailLower() || isCompanyAdmin(existing().companyId));
+      allow list: if isVerified()
+        && (resource.data.email == verifiedEmailLower() || isCompanyAdmin(resource.data.companyId));
+      allow create: if isValidId(inviteId)
+        && isVerified()
+        && isValidCompanyInvite(incoming())
+        && isCompanyAdmin(incoming().companyId)
+        && incoming().email == incoming().email.lower()
+        && incoming().status == 'PENDING'
+        && incoming().role != 'OWNER'
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId)
+        && isVerified()
+        && isValidCompanyInvite(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().email == existing().email
+        && incoming().invitedBy == existing().invitedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isCompanyAdmin(existing().companyId)
+            && existing().status == 'PENDING'
+            && incoming().role != 'OWNER'
+            && incoming().status in ['PENDING', 'REVOKED'])
+          || (existing().status == 'PENDING'
+            && verifiedEmailLower() != ''
+            && existing().email == verifiedEmailLower()
+            && incoming().status == 'ACCEPTED'
+            && incoming().role == existing().role
+            && incoming().get('customRoleId', '') == existing().get('customRoleId', '')
+            && incoming().get('customRoleName', '') == existing().get('customRoleName', '')
+            && incoming().acceptedBy == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'updatedAt']))
+        );
+      allow delete: if isValidId(inviteId)
+        && isVerified()
+        && isCompanyAdmin(existing().companyId);
     }
 
     // ── Companies ─────────────────────────────────────────────────────────────
@@ -237,19 +346,35 @@ service cloud.firestore {
 
       // Members / RBAC
       match /members/{memberId} {
-        allow get: if isValidId(companyId) && isValidId(memberId) && (isMember(companyId) || (isVerified() && memberId == request.auth.uid));
+        allow get: if isValidId(companyId) && isValidId(memberId) && (isMember(companyId) || (isAllowedUser() && memberId == request.auth.uid));
         allow list: if isMember(companyId) && resource.data.active in [true, false];
         allow create: if isValidId(companyId) && isValidId(memberId)
-          && isVerified()
           && isValidCompanyMember(incoming(), memberId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && (
-            (memberId == request.auth.uid
+            (isVerified()
+              && memberId == request.auth.uid
               && incoming().role == 'OWNER'
               && existsAfter(/databases/$(database)/documents/companies/$(companyId))
               && getAfter(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid)
-            || isCompanyAdmin(companyId)
+            || (isCompanyAdmin(companyId) && incoming().role != 'OWNER')
+            || (isVerified()
+              && verifiedEmailLower() != ''
+              && memberId == request.auth.uid
+              && 'inviteId' in incoming()
+              && isValidId(incoming().inviteId)
+              && exists(/databases/$(database)/documents/companyInvites/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.companyId == companyId
+              && get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.email == verifiedEmailLower()
+              && get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.status == 'PENDING'
+              && get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.role == incoming().role
+              && incoming().get('customRoleId', '') == get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.get('customRoleId', '')
+              && incoming().get('customRoleName', '') == get(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.get('customRoleName', '')
+              && incoming().role != 'OWNER'
+              && incoming().active == true
+              && getAfter(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.status == 'ACCEPTED'
+              && getAfter(/databases/$(database)/documents/companyInvites/$(incoming().inviteId)).data.acceptedBy == request.auth.uid)
           );
         allow update: if isValidId(companyId) && isValidId(memberId)
           && isValidCompanyMember(incoming(), memberId)
@@ -257,10 +382,32 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+          && (existing().role == 'OWNER' ? incoming().role == 'OWNER' : incoming().role != 'OWNER')
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'customRoleId', 'customRoleName', 'active', 'updatedAt']);
         allow delete: if isValidId(companyId) && isValidId(memberId)
           && isCompanyAdmin(companyId)
           && existing().role != 'OWNER';
+      }
+
+      // Custom Roles & Module Permission Definitions
+      match /roles/{roleId} {
+        allow get: if isValidId(companyId) && isValidId(roleId) && isMember(companyId);
+        allow list: if isMember(companyId) && resource.data.companyId == companyId;
+        allow create: if isValidId(companyId) && isValidId(roleId)
+          && isCompanyAdmin(companyId)
+          && isValidCustomRole(incoming(), companyId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(roleId)
+          && isCompanyAdmin(companyId)
+          && isValidCustomRole(incoming(), companyId)
+          && incoming().companyId == existing().companyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(companyId) && isValidId(roleId)
+          && isCompanyAdmin(companyId);
       }
 
       // Parties (Customers & Vendors)

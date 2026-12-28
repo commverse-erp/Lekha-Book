@@ -7,8 +7,10 @@ import {
   getDocs,
   limit,
   query,
+  serverTimestamp,
   startAfter,
   where,
+  writeBatch,
   type DocumentData,
   type Query,
   type QueryDocumentSnapshot,
@@ -21,7 +23,9 @@ import {
   type BankTransaction,
   type Company,
   type CompanyAccess,
+  type CompanyInvite,
   type CompanyMember,
+  type CustomRole,
   type EcoBatch,
   type EcoTransaction,
   type ErpDataBundle,
@@ -69,6 +73,8 @@ const EMPTY_DATA: ErpDataBundle = {
   masters: [],
   auditLogs: [],
   members: [],
+  roles: [],
+  invites: [],
 };
 
 export type PreviewDocTarget =
@@ -289,8 +295,94 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const loadCompanyInvites = useCallback(
+    async (companyId: string, role?: UserRole): Promise<CompanyInvite[]> => {
+      if (role !== UserRole.OWNER && role !== UserRole.ADMIN) return [];
+      const path = 'companyInvites';
+      try {
+        const q = query(
+          collection(db, 'companyInvites'),
+          where('companyId', '==', companyId),
+          limit(100)
+        );
+        const snap = await getDocs(q);
+        return snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as CompanyInvite
+        );
+      } catch (error) {
+        console.warn('Could not load company invites:', error);
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    },
+    []
+  );
+
+  const acceptPendingInvites = useCallback(async (u: User): Promise<boolean> => {
+    if (!u.emailVerified || !u.email) return false;
+    const emailLower = u.email.trim().toLowerCase();
+    try {
+      const q = query(
+        collection(db, 'companyInvites'),
+        where('email', '==', emailLower),
+        where('status', '==', 'PENDING'),
+        limit(20)
+      );
+      const snap = await getDocs(q);
+      if (snap.empty) return false;
+
+      let acceptedAny = false;
+      for (const d of snap.docs) {
+        const inv = d.data() as CompanyInvite;
+        const memberRef = doc(db, 'companies', inv.companyId, 'members', u.uid);
+        const accessRef = doc(db, 'users', u.uid, 'companyAccess', inv.companyId);
+        const inviteRef = doc(db, 'companyInvites', d.id);
+
+        try {
+          const existingAccess = await getDoc(accessRef);
+          if (existingAccess.exists()) continue;
+
+          const batch = writeBatch(db);
+          batch.update(inviteRef, {
+            status: 'ACCEPTED',
+            acceptedBy: u.uid,
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(memberRef, {
+            uid: u.uid,
+            email: emailLower,
+            authProvider: 'GOOGLE',
+            inviteId: d.id,
+            displayName: (u.displayName || inv.displayName || emailLower).slice(0, 120),
+            role: inv.role,
+            customRoleId: inv.customRoleId || '',
+            customRoleName: inv.customRoleName || '',
+            active: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(accessRef, {
+            companyId: inv.companyId,
+            companyName: inv.companyName,
+            gstin: inv.gstin || '',
+            role: inv.role,
+            userId: u.uid,
+            createdAt: serverTimestamp(),
+          });
+          await batch.commit();
+          acceptedAny = true;
+        } catch (claimErr) {
+          console.warn('Could not claim invite', d.id, claimErr);
+        }
+      }
+      return acceptedAny;
+    } catch (err) {
+      console.warn('Pending invite check failed:', err);
+      return false;
+    }
+  }, []);
+
   const loadAllData = useCallback(
-    async (companyId: string) => {
+    async (companyId: string, role?: UserRole) => {
       setLoadingData(true);
       try {
         const [
@@ -311,6 +403,8 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           masters,
           auditLogs,
           members,
+          roles,
+          invites,
         ] = await Promise.all([
           loadSubcollection<Party>(companyId, 'parties'),
           loadSubcollection<InventoryItem>(companyId, 'items'),
@@ -329,6 +423,8 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           loadSubcollection<MasterItem>(companyId, 'masters'),
           loadSubcollection<AuditLog>(companyId, 'auditLogs'),
           loadCompanyMembers(companyId),
+          loadSubcollection<CustomRole>(companyId, 'roles'),
+          loadCompanyInvites(companyId, role),
         ]);
 
         setData({
@@ -349,6 +445,8 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           masters,
           auditLogs,
           members,
+          roles,
+          invites,
         });
       } catch (err) {
         notify('error', err instanceof Error ? err.message : 'Failed to load company records.');
@@ -356,7 +454,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         setLoadingData(false);
       }
     },
-    [loadSubcollection, loadCompanyMembers, notify]
+    [loadSubcollection, loadCompanyMembers, loadCompanyInvites, notify]
   );
 
   const selectCompany = useCallback(
@@ -369,8 +467,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         setActiveCompany(company);
         setFinancialYear(company.activeFinancialYear || '2026-27');
         const access = companies.find((c) => c.companyId === companyId);
-        if (access) setActiveRole(access.role);
-        await loadAllData(companyId);
+        const role = access?.role || UserRole.OWNER;
+        if (access) setActiveRole(role);
+        await loadAllData(companyId, role);
       } catch (error) {
         handleFirestoreError(error, OperationType.GET, path);
       }
@@ -384,6 +483,12 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       setLoadingCompanies(true);
       const path = `users/${user.uid}/companyAccess`;
       try {
+        // Automatically claim any pending Google email invites for this signed-in user
+        const claimed = await acceptPendingInvites(user);
+        if (claimed) {
+          notify('success', 'Your staff invitation has been accepted and workspace access enabled.');
+        }
+
         const q = query(
           collection(db, 'users', user.uid, 'companyAccess'),
           where('userId', '==', user.uid),
@@ -413,8 +518,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
             setActiveCompany(comp);
             setFinancialYear(comp.activeFinancialYear || '2026-27');
             const access = list.find((c) => c.companyId === targetId);
-            setActiveRole(access?.role || UserRole.OWNER);
-            await loadAllData(targetId);
+            const role = access?.role || UserRole.OWNER;
+            setActiveRole(role);
+            await loadAllData(targetId, role);
           }
         } else {
           setActiveCompany(null);
@@ -430,7 +536,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         setLoadingCompanies(false);
       }
     },
-    [user, activeCompany, loadAllData, notify]
+    [user, activeCompany, loadAllData, acceptPendingInvites, notify]
   );
 
   const refreshData = useCallback(async () => {
@@ -439,18 +545,26 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (compSnap.exists()) {
       setActiveCompany({ id: compSnap.id, ...(compSnap.data() as Record<string, unknown>) } as Company);
     }
-    await loadAllData(activeCompany.id);
-  }, [activeCompany, loadAllData]);
+    await loadAllData(activeCompany.id, activeRole);
+  }, [activeCompany, activeRole, loadAllData]);
 
   const can = useCallback(
     (module: ModuleKey, action: 'view' | 'create' | 'edit' | 'delete' | 'finalise' | 'export') => {
+      if (activeRole === UserRole.OWNER) return true;
+      const member = user ? data.members.find((m) => m.uid === user.uid) : undefined;
+      if (member?.customRoleId) {
+        const customRole = data.roles.find((r) => r.id === member.customRoleId);
+        if (customRole?.permissions?.[module]) {
+          return Boolean(customRole.permissions[module][action]);
+        }
+      }
       const matrix = ROLE_PERMISSION_MATRIX[activeRole];
       if (!matrix) return false;
       const perm = matrix.all || matrix[module];
       if (!perm) return false;
       return Boolean(perm[action]);
     },
-    [activeRole]
+    [activeRole, data.members, data.roles, user]
   );
 
   useEffect(() => {
@@ -458,7 +572,8 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAuthReady(true);
-      if (u && u.emailVerified) {
+      const isPassword = Boolean(u?.providerData?.some((p) => p.providerId === 'password'));
+      if (u && (u.emailVerified || isPassword)) {
         try {
           await ensureUserProfile(u.uid, u.email || '', u.displayName || '');
         } catch (err) {

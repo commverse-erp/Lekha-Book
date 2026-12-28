@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { Printer } from 'lucide-react';
+import { FileDown, Printer } from 'lucide-react';
 import { useErp } from '../../contexts/ErpContext.tsx';
 import { computeFinancialStatements } from '../../lib/accounting.ts';
-import { exportReportToPdf, exportRowsToExcel } from '../../lib/exportUtils.ts';
+import { exportFinancialStatementPdf, exportRowsToExcel } from '../../lib/exportUtils.ts';
 import { formatINR, formatPeriodLabel } from '../../lib/format.ts';
-import { btnSecondary, KpiTile, PageHeader, SectionCard, StatusText } from '../ui/ErpPrimitives.tsx';
+import { btnPrimary, btnSecondary, KpiTile, PageHeader, SectionCard, StatusText } from '../ui/ErpPrimitives.tsx';
 
 const SUBTABS = [
   { key: 'balance-sheet', label: 'Balance Sheet' },
@@ -28,6 +28,7 @@ export function StatementsModule() {
     setCustomDateTo,
     currencyCode,
     navigate,
+    notify,
   } = useErp();
   const periodLabel = formatPeriodLabel(financialYear, reportingMonth, customDateFrom, customDateTo);
   const fs = useMemo(
@@ -36,52 +37,217 @@ export function StatementsModule() {
     [data, financialYear, reportingMonth, customDateFrom, customDateTo]
   );
 
-  const exportBS = () => {
-    const rows = [
-      ...fs.equityRows.map((r) => ({ section: 'Equity', code: r.code, name: r.name, amount: r.netBalance })),
-      { section: 'Equity', code: 'NP', name: 'Current Period Net Profit / (Loss)', amount: fs.netProfit },
-      ...fs.liabilityRows.map((r) => ({ section: 'Liabilities', code: r.code, name: r.name, amount: r.netBalance })),
-      { section: 'TOTAL EQUITY & LIABILITIES', code: '', name: 'Total Equity & Liabilities', amount: fs.totalLiabilitiesAndEquity },
-      ...fs.assetRows.map((r) => ({ section: 'Assets', code: r.code, name: r.name, amount: r.netBalance })),
-      { section: 'TOTAL ASSETS', code: '', name: 'Total Assets', amount: fs.totalAssets },
-    ];
-    exportReportToPdf(
-      'Balance Sheet (Schedule III Format)',
-      `${activeCompany?.legalName || ''} · ${periodLabel} · ${fs.isBalanced ? 'Balanced' : 'Unbalanced'}`,
-      activeCompany,
-      [
+  const handleExportPdf = async () => {
+    try {
+      if (activeSubtab === 'balance-sheet') {
+        await exportFinancialStatementPdf(
+          activeCompany,
+          {
+            kind: 'BALANCE_SHEET',
+            title: 'BALANCE SHEET',
+            periodLabel,
+            financialYear,
+            isBalanced: fs.isBalanced,
+            bsDiff: fs.bsDiff,
+            equityRows: fs.equityRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            liabilityRows: fs.liabilityRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            assetRows: fs.assetRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            netProfit: fs.netProfit,
+            totalLiabilitiesAndEquity: fs.totalLiabilitiesAndEquity,
+            totalAssets: fs.totalAssets,
+            workingCapital: fs.workingCapital,
+            currentRatio: fs.ratios.currentRatio,
+          },
+          `Balance_Sheet_${financialYear}`
+        );
+      } else if (activeSubtab === 'pnl') {
+        await exportFinancialStatementPdf(
+          activeCompany,
+          {
+            kind: 'PNL',
+            title: 'STATEMENT OF PROFIT & LOSS',
+            periodLabel,
+            financialYear,
+            incomeRows: fs.incomeRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            directExpenseRows: fs.directExpenseRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            indirectExpenseRows: fs.indirectExpenseRows.map((r) => ({ code: r.code, name: r.name, netBalance: r.netBalance })),
+            totalRevenue: fs.totalRevenue,
+            totalDirectExpenses: fs.totalDirectExpenses,
+            grossProfit: fs.grossProfit,
+            totalIndirectExpenses: fs.totalIndirectExpenses,
+            netProfit: fs.netProfit,
+            grossMargin: fs.ratios.grossMargin,
+            netMargin: fs.ratios.netMargin,
+          },
+          `Profit_Loss_${financialYear}`
+        );
+      } else if (activeSubtab === 'cashflow') {
+        await exportFinancialStatementPdf(
+          activeCompany,
+          {
+            kind: 'CASH_FLOW',
+            title: 'CASH FLOW STATEMENT',
+            periodLabel,
+            financialYear,
+            operatingIn: fs.cashFlow.operatingIn,
+            operatingOut: fs.cashFlow.operatingOut,
+            operatingNet: fs.cashFlow.operatingNet,
+            investingNet: fs.cashFlow.investingNet,
+            financingNet: fs.cashFlow.financingNet,
+            netChange: fs.cashFlow.netChange,
+            cashBalance: fs.cashBalance,
+            bankBalance: fs.bankBalance,
+          },
+          `Cash_Flow_${financialYear}`
+        );
+      } else if (activeSubtab === 'schedules') {
+        await exportFinancialStatementPdf(
+          activeCompany,
+          {
+            kind: 'SCHEDULES',
+            title: 'Account Group Schedules',
+            subtitle: `Ledger-wise Balances by Group  ·  ${periodLabel}`,
+            periodLabel,
+            financialYear,
+            isBalanced: fs.tb.isBalanced,
+            columns: [
+              { header: 'Code', key: 'code' },
+              { header: 'Group', key: 'group' },
+              { header: 'Nature', key: 'nature' },
+              { header: 'Ledger Account', key: 'name' },
+              { header: `Net Balance (${currencyCode})`, key: 'netBalance', align: 'right' },
+            ],
+            rows: fs.tb.rows.map((r) => ({
+              code: r.code,
+              group: r.group,
+              nature: r.nature,
+              name: r.name,
+              netBalance: r.netBalance,
+            })),
+            summaryPairs: [
+              ['Total Debits (Closing)', formatINR(fs.tb.totalClosingDr), 'primary'],
+              ['Total Credits (Closing)', formatINR(fs.tb.totalClosingCr), 'primary'],
+              ['Ledgers Reported', String(fs.tb.rows.length), 'default'],
+            ],
+          },
+          `Schedules_${financialYear}`
+        );
+      } else {
+        await exportFinancialStatementPdf(
+          activeCompany,
+          {
+            kind: 'RATIOS',
+            title: 'FINANCIAL RATIOS & ANALYSIS',
+            periodLabel,
+            financialYear,
+            summaryPairs: [
+              ['Current Ratio', fs.ratios.currentRatio !== null ? `${fs.ratios.currentRatio}x` : 'N/A', 'primary'],
+              ['Gross Margin', `${fs.ratios.grossMargin}%`, fs.ratios.grossMargin >= 0 ? 'positive' : 'negative'],
+              ['Net Margin', `${fs.ratios.netMargin}%`, fs.ratios.netMargin >= 0 ? 'positive' : 'negative'],
+              ['Working Capital', formatINR(fs.workingCapital), fs.workingCapital >= 0 ? 'default' : 'negative'],
+            ],
+            ratios: [
+              {
+                name: 'Current Ratio',
+                value: fs.ratios.currentRatio !== null ? `${fs.ratios.currentRatio}x` : 'N/A',
+                formula: 'Current Assets ÷ Current Liabilities',
+                benchmark: '1.5x – 2.5x',
+                interpretation: fs.ratios.currentRatio === null ? 'No current liabilities recorded' : fs.ratios.currentRatio >= 1.5 ? 'Comfortable short-term liquidity' : 'Monitor short-term obligations',
+              },
+              {
+                name: 'Gross Profit Margin',
+                value: `${fs.ratios.grossMargin}%`,
+                formula: '(Gross Profit ÷ Revenue) × 100',
+                benchmark: 'Industry dependent',
+                interpretation: fs.ratios.grossMargin >= 0 ? 'Positive direct trading margin' : 'Direct costs exceed revenue',
+              },
+              {
+                name: 'Net Profit Margin',
+                value: `${fs.ratios.netMargin}%`,
+                formula: '(Net Profit ÷ Revenue) × 100',
+                benchmark: '> 8% – 15%',
+                interpretation: fs.ratios.netMargin >= 0 ? 'Net profitable period' : 'Operating loss for period',
+              },
+              {
+                name: 'Debt-to-Equity Ratio',
+                value: fs.ratios.debtToEquity !== null ? `${fs.ratios.debtToEquity}x` : 'N/A',
+                formula: 'Total Liabilities ÷ Equity',
+                benchmark: '< 2.0x',
+                interpretation: fs.ratios.debtToEquity === null ? 'Equity base not positive' : fs.ratios.debtToEquity <= 2 ? 'Conservative leverage' : 'High external leverage',
+              },
+              {
+                name: 'Working Capital',
+                value: formatINR(fs.workingCapital),
+                formula: 'Current Assets − Current Liabilities',
+                benchmark: 'Positive',
+                interpretation: fs.workingCapital >= 0 ? 'Positive operational buffer' : 'Negative working capital',
+              },
+              {
+                name: 'Cash & Bank Liquidity',
+                value: formatINR(fs.cashBalance + fs.bankBalance),
+                formula: 'Cash in Hand + Bank Balances',
+                benchmark: 'Positive reserve',
+                interpretation: 'Immediately available liquid funds',
+              },
+            ],
+          },
+          `Financial_Ratios_${financialYear}`
+        );
+      }
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to generate financial statement PDF.');
+    }
+  };
+
+  const handleExportExcel = () => {
+    if (activeSubtab === 'pnl') {
+      const rows = [
+        ...fs.incomeRows.map((r) => ({ section: 'Revenue', name: r.name, amount: r.netBalance })),
+        ...fs.directExpenseRows.map((r) => ({ section: 'Direct Costs / Purchases', name: r.name, amount: r.netBalance })),
+        { section: 'Summary', name: 'Gross Profit', amount: fs.grossProfit },
+        ...fs.indirectExpenseRows.map((r) => ({ section: 'Indirect Expenses', name: r.name, amount: r.netBalance })),
+        { section: 'Summary', name: 'Net Profit / (Loss)', amount: fs.netProfit },
+      ];
+      exportRowsToExcel(`Profit_Loss_${financialYear}`, 'PnL', [
+        { header: 'Section', key: 'section' },
+        { header: 'Particulars', key: 'name' },
+        { header: `Amount (${currencyCode})`, key: 'amount' },
+      ], rows);
+    } else if (activeSubtab === 'balance-sheet') {
+      const rows = [
+        ...fs.equityRows.map((r) => ({ section: 'Equity', code: r.code, name: r.name, amount: r.netBalance })),
+        { section: 'Equity', code: 'NP', name: 'Current Period Net Profit / (Loss)', amount: fs.netProfit },
+        ...fs.liabilityRows.map((r) => ({ section: 'Liabilities', code: r.code, name: r.name, amount: r.netBalance })),
+        { section: 'TOTAL', code: '', name: 'Total Equity & Liabilities', amount: fs.totalLiabilitiesAndEquity },
+        ...fs.assetRows.map((r) => ({ section: 'Assets', code: r.code, name: r.name, amount: r.netBalance })),
+        { section: 'TOTAL', code: '', name: 'Total Assets', amount: fs.totalAssets },
+      ];
+      exportRowsToExcel(`Balance_Sheet_${financialYear}`, 'BalanceSheet', [
         { header: 'Section', key: 'section' },
         { header: 'Code', key: 'code' },
         { header: 'Particulars', key: 'name' },
-        { header: `Amount (${currencyCode})`, key: 'amount', align: 'right' },
-      ],
-      rows,
-      `Balance_Sheet_${financialYear}`,
-      'portrait',
-      {
-        includeSignature: true,
-        summaryPairs: [
-          ['Equity & Liabilities', formatINR(fs.totalLiabilitiesAndEquity)],
-          ['Total Assets', formatINR(fs.totalAssets)],
-          ['Net Profit / (Loss)', formatINR(fs.netProfit)],
-        ],
-      }
-    );
-  };
-
-  const exportPnL = () => {
-    const rows = [
-      ...fs.incomeRows.map((r) => ({ section: 'Revenue', name: r.name, amount: r.netBalance })),
-      ...fs.directExpenseRows.map((r) => ({ section: 'Direct Costs / Purchases', name: r.name, amount: r.netBalance })),
-      { section: 'Summary', name: 'Gross Profit', amount: fs.grossProfit },
-      ...fs.indirectExpenseRows.map((r) => ({ section: 'Indirect Expenses', name: r.name, amount: r.netBalance })),
-      { section: 'Summary', name: 'Net Profit / (Loss)', amount: fs.netProfit },
-    ];
-    exportRowsToExcel(`Profit_Loss_${financialYear}`, 'PnL', [
-      { header: 'Section', key: 'section' },
-      { header: 'Particulars', key: 'name' },
-      { header: 'Amount (INR)', key: 'amount' },
-    ], rows);
+        { header: `Amount (${currencyCode})`, key: 'amount' },
+      ], rows);
+    } else if (activeSubtab === 'cashflow') {
+      exportRowsToExcel(`Cash_Flow_${financialYear}`, 'CashFlow', [
+        { header: 'Component', key: 'name' },
+        { header: `Amount (${currencyCode})`, key: 'amount' },
+      ], [
+        { name: 'Cash Inflows from Operating Activities', amount: fs.cashFlow.operatingIn },
+        { name: 'Cash Outflows from Operating Activities', amount: fs.cashFlow.operatingOut },
+        { name: 'Net Cash from Operating Activities (A)', amount: fs.cashFlow.operatingNet },
+        { name: 'Net Cash from Investing Activities (B)', amount: fs.cashFlow.investingNet },
+        { name: 'Net Cash from Financing Activities (C)', amount: fs.cashFlow.financingNet },
+        { name: 'Net Change in Cash & Bank (A+B+C)', amount: fs.cashFlow.netChange },
+      ]);
+    } else {
+      exportRowsToExcel(`Schedules_${financialYear}`, 'Schedules', [
+        { header: 'Group', key: 'group' },
+        { header: 'Nature', key: 'nature' },
+        { header: 'Ledger', key: 'name' },
+        { header: `Net Balance (${currencyCode})`, key: 'netBalance' },
+      ], fs.tb.rows);
+    }
   };
 
   return (
@@ -116,8 +282,11 @@ export function StatementsModule() {
             <button type="button" onClick={() => window.print()} className={btnSecondary}>
               <Printer className="w-3.5 h-3.5" /> Print
             </button>
-            <button type="button" onClick={activeSubtab === 'pnl' ? exportPnL : exportBS} className={btnSecondary}>
-              Export {activeSubtab === 'pnl' ? 'Excel' : 'PDF'}
+            <button type="button" onClick={handleExportExcel} className={btnSecondary}>
+              Excel
+            </button>
+            <button type="button" onClick={handleExportPdf} className={btnPrimary}>
+              <FileDown className="w-3.5 h-3.5" /> Export PDF
             </button>
           </div>
         }

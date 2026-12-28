@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { Download, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Download, FileDown, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { LedgerNature, VoucherType, type Ledger, type Voucher, type VoucherLine } from '../../types/erp.ts';
 import { useErp } from '../../contexts/ErpContext.tsx';
 import { db } from '../../lib/firebase.ts';
@@ -10,7 +10,8 @@ import {
   computeTrialBalance,
 } from '../../lib/accounting.ts';
 import {
-  exportReportToPdf,
+  exportAccountingLedgerPdf,
+  exportFinancialStatementPdf,
   exportRowsToCsv,
   exportRowsToExcel,
   type TableExportColumn,
@@ -737,7 +738,81 @@ export function AccountingModule() {
               </form>
             </SectionCard>
           )}
-          <SectionCard title="Chart of Accounts" meta={`${data.ledgers.length} ledgers · System control accounts cannot be deleted`} noPad>
+          <SectionCard
+            title="Chart of Accounts"
+            meta={`${data.ledgers.length} ledgers · System control accounts cannot be deleted`}
+            actions={
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportRowsToExcel(
+                      `Chart_of_Accounts_${financialYear}`,
+                      'COA',
+                      [
+                        { header: 'Code', key: 'code' },
+                        { header: 'Ledger Name', key: 'name' },
+                        { header: 'Group', key: 'group' },
+                        { header: 'Nature', key: 'nature' },
+                        { header: 'Status', key: 'status' },
+                        { header: 'Opening Balance', key: 'openingBalance' },
+                        { header: 'Dr/Cr', key: 'balanceType' },
+                      ],
+                      [...data.ledgers].sort((a, b) => a.code.localeCompare(b.code))
+                    )
+                  }
+                  className={btnSecondary}
+                >
+                  <Download className="w-3.5 h-3.5" /> Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sorted = [...data.ledgers].sort((a, b) => a.code.localeCompare(b.code));
+                    exportFinancialStatementPdf(
+                      activeCompany,
+                      {
+                        kind: 'SCHEDULES',
+                        title: 'Chart of Accounts',
+                        subtitle: `Master Ledger Directory  ·  ${periodLabel}`,
+                        periodLabel,
+                        financialYear,
+                        columns: [
+                          { header: 'Code', key: 'code' },
+                          { header: 'Ledger Account', key: 'name' },
+                          { header: 'Group', key: 'group' },
+                          { header: 'Nature', key: 'nature' },
+                          { header: 'Status', key: 'status' },
+                          { header: 'Opening Bal.', key: 'openingBal', align: 'right' },
+                        ],
+                        rows: sorted.map((l) => ({
+                          code: l.code,
+                          name: l.isSystem ? `${l.name} (System)` : l.name,
+                          group: l.group,
+                          nature: l.nature,
+                          status: l.status || 'ACTIVE',
+                          openingBal: `${formatINR(l.openingBalance, false)} ${l.balanceType}`,
+                        })),
+                        summaryPairs: [
+                          ['Total Ledgers', String(sorted.length), 'primary'],
+                          ['Asset Accounts', String(sorted.filter((l) => l.nature === LedgerNature.ASSET).length), 'default'],
+                          ['Income Accounts', String(sorted.filter((l) => l.nature === LedgerNature.INCOME).length), 'positive'],
+                          ['Expense Accounts', String(sorted.filter((l) => l.nature === LedgerNature.EXPENSE).length), 'default'],
+                        ],
+                      },
+                      `Chart_of_Accounts_${financialYear}`
+                    ).catch((err) => {
+                      notify('error', err instanceof Error ? err.message : 'Failed to generate Chart of Accounts PDF.');
+                    });
+                  }}
+                  className={btnPrimary}
+                >
+                  <FileDown className="w-3.5 h-3.5" /> PDF
+                </button>
+              </div>
+            }
+            noPad
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-[12.5px]">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
@@ -798,11 +873,96 @@ export function AccountingModule() {
         <SectionCard
           title={activeSubtab === 'cashbook' ? 'Cash Book' : activeSubtab === 'bankbook' ? 'Bank Book' : `General Ledger — ${activeLedger?.name || ''}`}
           actions={
-            activeSubtab === 'ledger' ? (
-              <select className="px-3 py-1.5 text-[12.5px] border border-slate-300 rounded-md" value={activeLedger?.id || ''} onChange={(e) => setSelectedLedgerId(e.target.value)}>
-                {data.ledgers.map((l) => <option key={l.id} value={l.id}>{l.code} — {l.name}</option>)}
-              </select>
-            ) : undefined
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeSubtab === 'ledger' && (
+                <select className="px-3 py-1.5 text-[12.5px] border border-slate-300 rounded-md bg-white" value={activeLedger?.id || ''} onChange={(e) => setSelectedLedgerId(e.target.value)}>
+                  {data.ledgers.map((l) => <option key={l.id} value={l.id}>{l.code} — {l.name}</option>)}
+                </select>
+              )}
+              {activeLedger && ledgerStmt && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportRowsToExcel(
+                        `${activeSubtab === 'cashbook' ? 'Cash_Book' : activeSubtab === 'bankbook' ? 'Bank_Book' : `Ledger_${activeLedger.code}`}_${financialYear}`,
+                        activeSubtab === 'cashbook' ? 'CashBook' : activeSubtab === 'bankbook' ? 'BankBook' : 'Ledger',
+                        [
+                          { header: 'Date', key: 'date' },
+                          { header: 'Voucher No.', key: 'voucherNumber' },
+                          { header: 'Type', key: 'voucherType' },
+                          { header: 'Narration', key: 'narration' },
+                          { header: 'Debit', key: 'debit' },
+                          { header: 'Credit', key: 'credit' },
+                          { header: 'Balance', key: 'bal' },
+                        ],
+                        ledgerStmt.entries.map((e) => ({
+                          date: formatDateDDMMMYYYY(e.date),
+                          voucherNumber: e.voucherNumber,
+                          voucherType: e.voucherType,
+                          narration: e.narration,
+                          debit: e.debit,
+                          credit: e.credit,
+                          bal: `${formatINR(e.runningBalance, false)} ${e.runningSide}`,
+                        }))
+                      )
+                    }
+                    className={btnSecondary}
+                  >
+                    <Download className="w-3.5 h-3.5" /> Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bookLabel =
+                        activeSubtab === 'cashbook'
+                          ? 'Cash Book'
+                          : activeSubtab === 'bankbook'
+                            ? 'Bank Book'
+                            : 'General Ledger';
+                      exportAccountingLedgerPdf(
+                        activeCompany,
+                        {
+                          bookLabel,
+                          ledger: {
+                            code: activeLedger.code,
+                            name: activeLedger.name,
+                            group: activeLedger.group,
+                            nature: activeLedger.nature,
+                            status: activeLedger.status,
+                            isCash: activeLedger.isCash,
+                            isBank: activeLedger.isBank,
+                            isSystem: activeLedger.isSystem,
+                          },
+                          periodLabel,
+                          financialYear,
+                          openingSigned: ledgerStmt.openingSigned,
+                          totalDebit: ledgerStmt.totalDebit,
+                          totalCredit: ledgerStmt.totalCredit,
+                          closingSigned: ledgerStmt.closingSigned,
+                          entries: ledgerStmt.entries.map((e) => ({
+                            date: e.date,
+                            voucherNumber: e.voucherNumber,
+                            voucherType: e.voucherType,
+                            narration: e.narration,
+                            debit: e.debit,
+                            credit: e.credit,
+                            runningBalance: e.runningBalance,
+                            runningSide: e.runningSide,
+                          })),
+                        },
+                        `${bookLabel.replace(/\s+/g, '_')}_${activeLedger.code}_${activeLedger.name.replace(/[^a-zA-Z0-9]/g, '_')}_${financialYear}`
+                      ).catch((err) => {
+                        notify('error', err instanceof Error ? err.message : 'Failed to generate ledger PDF.');
+                      });
+                    }}
+                    className={btnPrimary}
+                  >
+                    <FileDown className="w-3.5 h-3.5" /> PDF Statement
+                  </button>
+                </>
+              )}
+            </div>
           }
           noPad
         >
@@ -996,22 +1156,50 @@ export function AccountingModule() {
               <button
                 type="button"
                 onClick={() =>
-                  exportReportToPdf(
-                    'Trial Balance',
-                    `FY ${financialYear} · ${tb.isBalanced ? 'Balanced' : 'Unbalanced'}`,
+                  void exportFinancialStatementPdf(
                     activeCompany,
-                    [
-                      { header: 'Code', key: 'code' },
-                      { header: 'Ledger', key: 'name' },
-                      { header: 'Group', key: 'group' },
-                      { header: 'Period Dr', key: 'periodDr', align: 'right' },
-                      { header: 'Period Cr', key: 'periodCr', align: 'right' },
-                      { header: 'Closing Dr', key: 'closingDr', align: 'right' },
-                      { header: 'Closing Cr', key: 'closingCr', align: 'right' },
-                    ],
-                    tb.rows,
-                    `Trial_Balance_${financialYear}`,
-                    'portrait'
+                    {
+                      kind: 'SCHEDULES',
+                      title: 'Trial Balance',
+                      subtitle: `${activeCompany?.legalName || ''}  ·  ${periodLabel}`,
+                      periodLabel,
+                      financialYear,
+                      isBalanced: tb.isBalanced,
+                      columns: [
+                        { header: 'Code', key: 'code' },
+                        { header: 'Ledger Account', key: 'name' },
+                        { header: 'Group', key: 'group' },
+                        { header: 'Period Dr', key: 'periodDr', align: 'right' },
+                        { header: 'Period Cr', key: 'periodCr', align: 'right' },
+                        { header: 'Closing Dr', key: 'closingDr', align: 'right' },
+                        { header: 'Closing Cr', key: 'closingCr', align: 'right' },
+                      ],
+                      rows: tb.rows.map((r) => ({
+                        code: r.code,
+                        name: r.name,
+                        group: r.group,
+                        periodDr: r.periodDr,
+                        periodCr: r.periodCr,
+                        closingDr: r.closingDr,
+                        closingCr: r.closingCr,
+                      })),
+                      totalsRow: {
+                        code: '',
+                        name: 'TOTAL',
+                        group: `${tb.rows.length} ledgers`,
+                        periodDr: tb.totalPeriodDr,
+                        periodCr: tb.totalPeriodCr,
+                        closingDr: tb.totalClosingDr,
+                        closingCr: tb.totalClosingCr,
+                      },
+                      summaryPairs: [
+                        ['Total Period Dr', formatINR(tb.totalPeriodDr), 'primary'],
+                        ['Total Period Cr', formatINR(tb.totalPeriodCr), 'primary'],
+                        ['Total Closing Dr', formatINR(tb.totalClosingDr), tb.isBalanced ? 'positive' : 'negative'],
+                        ['Total Closing Cr', formatINR(tb.totalClosingCr), tb.isBalanced ? 'positive' : 'negative'],
+                      ],
+                    },
+                    `Trial_Balance_${financialYear}`
                   )
                 }
                 className={btnSecondary}
@@ -1102,33 +1290,56 @@ export function AccountingModule() {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  exportReportToPdf(
-                    'Day Book (Voucher Register)',
-                    periodLabel,
+                onClick={() => {
+                  const totDr = round2(filteredDayBook.reduce((s, v) => s + v.totalDebit, 0));
+                  const totCr = round2(filteredDayBook.reduce((s, v) => s + v.totalCredit, 0));
+                  exportFinancialStatementPdf(
                     activeCompany,
-                    [
-                      { header: 'Date', key: 'date' },
-                      { header: 'Voucher No.', key: 'voucherNumber' },
-                      { header: 'Type', key: 'voucherType' },
-                      { header: 'Narration', key: 'narration' },
-                      { header: 'Debit', key: 'totalDebit', align: 'right' },
-                      { header: 'Credit', key: 'totalCredit', align: 'right' },
-                    ],
-                    filteredDayBook.map((v) => ({
-                      date: formatDateDDMMMYYYY(v.voucherDate),
-                      voucherNumber: v.voucherNumber,
-                      voucherType: v.voucherType,
-                      narration: v.narration,
-                      totalDebit: v.totalDebit,
-                      totalCredit: v.totalCredit,
-                    })),
+                    {
+                      kind: 'SCHEDULES',
+                      title: 'Day Book (Voucher Register)',
+                      subtitle: `${dayBookTypeFilter === 'ALL' ? 'All Voucher Types' : dayBookTypeFilter.replace(/_/g, ' ')}  ·  ${periodLabel}`,
+                      periodLabel,
+                      financialYear,
+                      isBalanced: Math.abs(totDr - totCr) < 0.01,
+                      columns: [
+                        { header: 'Date', key: 'date' },
+                        { header: 'Voucher No.', key: 'voucherNumber' },
+                        { header: 'Type', key: 'voucherType' },
+                        { header: 'Narration', key: 'narration' },
+                        { header: 'Debit', key: 'totalDebit', align: 'right' },
+                        { header: 'Credit', key: 'totalCredit', align: 'right' },
+                      ],
+                      rows: filteredDayBook.map((v) => ({
+                        date: formatDateDDMMMYYYY(v.voucherDate),
+                        voucherNumber: v.voucherNumber,
+                        voucherType: v.voucherType.replace(/_/g, ' '),
+                        narration: v.narration,
+                        totalDebit: v.totalDebit,
+                        totalCredit: v.totalCredit,
+                      })),
+                      totalsRow: {
+                        date: 'TOTAL',
+                        voucherNumber: '',
+                        voucherType: `${filteredDayBook.length} vouchers`,
+                        narration: '',
+                        totalDebit: totDr,
+                        totalCredit: totCr,
+                      },
+                      summaryPairs: [
+                        ['Posted Vouchers', String(filteredDayBook.length), 'primary'],
+                        ['Total Debit', formatINR(totDr), 'primary'],
+                        ['Total Credit', formatINR(totCr), Math.abs(totDr - totCr) < 0.01 ? 'positive' : 'negative'],
+                      ],
+                    },
                     `Day_Book_${financialYear}`
-                  )
-                }
-                className={btnSecondary}
+                  ).catch((err) => {
+                    notify('error', err instanceof Error ? err.message : 'Failed to generate Day Book PDF.');
+                  });
+                }}
+                className={btnPrimary}
               >
-                PDF
+                <FileDown className="w-3.5 h-3.5" /> PDF
               </button>
             </div>
           }
@@ -1443,20 +1654,27 @@ export function AccountingModule() {
                   <button
                     type="button"
                     onClick={() =>
-                      exportReportToPdf(
-                        activeDef.title,
-                        periodLabel,
+                      exportFinancialStatementPdf(
                         activeCompany,
-                        activeDef.cols,
-                        activeDef.rows,
-                        fileBase,
-                        activeDef.cols.length >= 7 ? 'landscape' : 'portrait',
-                        { includeSignature: true }
-                      )
+                        {
+                          kind: 'SCHEDULES',
+                          title: activeDef.title,
+                          subtitle: `${activeDef.desc}  ·  ${periodLabel}`,
+                          periodLabel,
+                          financialYear,
+                          orientation: activeDef.cols.length >= 7 ? 'landscape' : 'portrait',
+                          columns: activeDef.cols,
+                          rows: activeDef.rows as Array<Record<string, unknown>>,
+                          summaryPairs: [['Records', String(activeDef.rows.length), 'primary']],
+                        },
+                        fileBase
+                      ).catch((err) => {
+                        notify('error', err instanceof Error ? err.message : 'Failed to generate report PDF.');
+                      })
                     }
                     className={btnPrimary}
                   >
-                    PDF Report
+                    <FileDown className="w-3.5 h-3.5" /> PDF Report
                   </button>
                 </div>
               }

@@ -31,6 +31,7 @@ import {
 import { useErp } from '../../contexts/ErpContext.tsx';
 import {
   exportInvoiceToPdf,
+  exportPartyLedgerPdf,
   exportPurchaseToPdf,
   exportReportToPdf,
   exportRowsToExcel,
@@ -439,31 +440,48 @@ export function DrilldownModals() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    exportReportToPdf(
-                      `Party Statement — ${resolvedParty.name}`,
-                      `GSTIN: ${resolvedParty.gstin || 'Unregistered'} · FY ${financialYear} · Closing: ${formatINR(Math.abs(partyStats.closingSigned))} ${partyStats.closingSigned >= 0 ? 'DR' : 'CR'}`,
+                  onClick={() => {
+                    const totDr = partyStats.rows.reduce((s, r) => s + r.debit, 0);
+                    const totCr = partyStats.rows.reduce((s, r) => s + r.credit, 0);
+                    exportPartyLedgerPdf(
                       activeCompany,
-                      [
-                        { header: 'Date', key: 'date' },
-                        { header: 'Reference', key: 'ref' },
-                        { header: 'Type', key: 'type' },
-                        { header: 'Debit', key: 'debit', align: 'right' },
-                        { header: 'Credit', key: 'credit', align: 'right' },
-                        { header: 'Balance', key: 'balance', align: 'right' },
-                      ],
-                      partyStats.rows.map((r) => ({
-                        date: formatDateDDMMMYYYY(r.date),
-                        ref: r.ref,
-                        type: r.type,
-                        debit: r.debit,
-                        credit: r.credit,
-                        balance: `${formatINR(Math.abs(r.running))} ${r.running >= 0 ? 'DR' : 'CR'}`,
-                      })),
-                      `Party_${resolvedParty.name.replace(/[^a-zA-Z0-9]/g, '_')}`,
-                      'portrait'
-                    )
-                  }
+                      {
+                        party: {
+                          name: resolvedParty.name,
+                          legalName: 'legalName' in resolvedParty ? resolvedParty.legalName : undefined,
+                          partyType: resolvedParty.partyType,
+                          gstin: resolvedParty.gstin,
+                          pan: 'pan' in resolvedParty ? resolvedParty.pan : undefined,
+                          billingAddress: resolvedParty.billingAddress,
+                          state: resolvedParty.state,
+                          stateCode: resolvedParty.stateCode,
+                          placeOfSupply: 'placeOfSupply' in resolvedParty ? resolvedParty.placeOfSupply : undefined,
+                          email: resolvedParty.email,
+                          phone: resolvedParty.phone,
+                          paymentTermsDays: resolvedParty.paymentTermsDays,
+                          creditLimit: resolvedParty.creditLimit,
+                        },
+                        periodLabel: `FY ${financialYear}`,
+                        financialYear,
+                        openingSigned: partyStats.openingSigned,
+                        totalDr: round2(totDr),
+                        totalCr: round2(totCr),
+                        closingSigned: partyStats.closingSigned,
+                        rows: partyStats.rows.map((r) => ({
+                          date: r.date,
+                          ref: r.ref,
+                          type: r.type,
+                          debit: r.debit,
+                          credit: r.credit,
+                          running: r.running,
+                          status: r.status,
+                        })),
+                      },
+                      `Ledger_${resolvedParty.name.replace(/[^a-zA-Z0-9]/g, '_')}_${financialYear}`
+                    ).catch((err) => {
+                      notify('error', err instanceof Error ? err.message : 'Failed to generate party ledger PDF.');
+                    });
+                  }}
                   className={btnPrimary}
                 >
                   PDF

@@ -33,6 +33,7 @@ import { db } from '../../lib/firebase.ts';
 import { logAudit } from '../../lib/postingEngine.ts';
 import { computePartyAgeing } from '../../lib/accounting.ts';
 import {
+  exportPartyLedgerPdf,
   exportReportToPdf,
   exportRowsToCsv,
   exportRowsToExcel,
@@ -1008,54 +1009,46 @@ export function PartiesModule() {
                 <button
                   type="button"
                   onClick={() => {
-                    const totDr = statementData.rows.reduce((s, r) => s + r.debit, 0);
-                    const totCr = statementData.rows.reduce((s, r) => s + r.credit, 0);
-                    exportReportToPdf(
-                      `Party Account Statement — ${statementParty.name}`,
-                      `GSTIN: ${statementParty.gstin || 'Unregistered'} · ${periodLabel}`,
+                    void exportPartyLedgerPdf(
                       activeCompany,
-                      [
-                        { header: 'Date', key: 'date' },
-                        { header: 'Reference', key: 'ref' },
-                        { header: 'Type', key: 'type' },
-                        { header: 'Debit', key: 'debit', align: 'right' },
-                        { header: 'Credit', key: 'credit', align: 'right' },
-                        { header: 'Balance', key: 'bal', align: 'right' },
-                      ],
-                      [
-                        ...statementData.rows.map((r) => ({
-                          date: formatDateDDMMMYYYY(r.date),
+                      {
+                        party: {
+                          name: statementParty.name,
+                          legalName: statementParty.legalName,
+                          partyType: statementParty.partyType,
+                          gstin: statementParty.gstin,
+                          pan: statementParty.pan,
+                          billingAddress: statementParty.billingAddress,
+                          state: statementParty.state,
+                          stateCode: statementParty.stateCode,
+                          placeOfSupply: statementParty.placeOfSupply,
+                          email: statementParty.email,
+                          phone: statementParty.phone,
+                          paymentTermsDays: statementParty.paymentTermsDays,
+                          creditLimit: statementParty.creditLimit,
+                        },
+                        periodLabel,
+                        financialYear,
+                        openingSigned: statementData.openingSigned,
+                        totalDr: statementData.totalDr,
+                        totalCr: statementData.totalCr,
+                        closingSigned: statementData.closingSigned,
+                        rows: statementData.rows.map((r) => ({
+                          date: r.date,
                           ref: r.ref,
                           type: r.type,
                           debit: r.debit,
                           credit: r.credit,
-                          bal: `${formatINR(Math.abs(r.running), false)} ${r.running >= 0 ? 'DR' : 'CR'}`,
+                          running: r.running,
+                          status: r.status,
                         })),
-                        {
-                          date: 'TOTAL',
-                          ref: '',
-                          type: '',
-                          debit: totDr,
-                          credit: totCr,
-                          bal: `${formatINR(Math.abs(statementData.closingSigned), false)} ${statementData.closingSigned >= 0 ? 'DR' : 'CR'}`,
-                        },
-                      ],
-                      `Statement_${statementParty.name.replace(/[^a-zA-Z0-9]/g, '_')}`,
-                      'portrait',
-                      {
-                        includeSignature: true,
-                        summaryPairs: [
-                          ['Opening Balance', `${formatINR(Math.abs(statementData.openingSigned))} ${statementData.openingSigned >= 0 ? 'DR' : 'CR'}`],
-                          ['Total Debit', formatINR(totDr)],
-                          ['Total Credit', formatINR(totCr)],
-                          ['Closing Balance', `${formatINR(Math.abs(statementData.closingSigned))} ${statementData.closingSigned >= 0 ? 'DR' : 'CR'}`],
-                        ],
-                      }
+                      },
+                      `Ledger_${statementParty.name.replace(/[^a-zA-Z0-9]/g, '_')}_${financialYear}`
                     );
                   }}
                   className={btnPrimary}
                 >
-                  PDF Statement
+                  <FileText className="w-3.5 h-3.5" /> PDF Statement
                 </button>
               </div>
             )}

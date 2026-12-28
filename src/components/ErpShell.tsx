@@ -113,7 +113,10 @@ export function ErpShell({ children }: { children: React.ReactNode }) {
   const totalAlertCount = alerts.reduce((s, a) => s + a.count, 0);
 
   const toggleExpand = (key: ModuleKey) => {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+    setExpanded((prev) => {
+      const currentlyExpanded = key in prev ? prev[key] : activeModule === key;
+      return { ...prev, [key]: !currentlyExpanded };
+    });
   };
 
   const renderSidebarContent = () => (
@@ -151,48 +154,69 @@ export function ErpShell({ children }: { children: React.ReactNode }) {
           const allowed = can(item.key, 'view');
           const Icon = MODULE_ICONS[item.key];
           const isActive = activeModule === item.key;
-          const isExp = Boolean(expanded[item.key] || isActive);
+          const isExp = item.key in expanded ? expanded[item.key] : isActive;
           const hasSub = item.subtabs.length > 0;
 
           return (
             <div key={item.key}>
-              <button
-                type="button"
-                disabled={!allowed}
-                onClick={() => {
-                  if (!allowed) return;
-                  if (hasSub) {
-                    if (isActive) {
-                      toggleExpand(item.key);
-                    } else {
-                      setExpanded((prev) => ({ ...prev, [item.key]: true }));
-                      navigate(item.key, item.subtabs[0].key);
-                      setMobileOpen(false);
-                    }
-                  } else {
-                    navigate(item.key);
-                    setMobileOpen(false);
-                  }
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-[12.5px] font-medium transition-colors ${
+              <div
+                className={`w-full flex items-center justify-between gap-1 rounded-md text-[12.5px] font-medium transition-colors ${
                   isActive
                     ? 'bg-[#0B5D6B] text-white'
                     : allowed
                       ? 'text-slate-300 hover:bg-[#172B3F] hover:text-white'
-                      : 'text-slate-600 cursor-not-allowed'
+                      : 'text-slate-600'
                 }`}
               >
-                <span className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  disabled={!allowed}
+                  aria-expanded={hasSub ? isExp : undefined}
+                  onClick={() => {
+                    if (!allowed) return;
+                    if (hasSub) {
+                      if (isActive) {
+                        toggleExpand(item.key);
+                      } else {
+                        setExpanded((prev) => ({ ...prev, [item.key]: true }));
+                        navigate(item.key, item.subtabs[0].key);
+                        setMobileOpen(false);
+                      }
+                    } else {
+                      navigate(item.key);
+                      setMobileOpen(false);
+                    }
+                  }}
+                  className={`flex-1 flex items-center gap-2.5 min-w-0 px-2.5 py-2 text-left ${
+                    allowed ? '' : 'cursor-not-allowed'
+                  }`}
+                >
                   <Icon className="w-4 h-4 shrink-0 opacity-85" />
                   <span className="truncate">{item.label}</span>
-                </span>
-                {hasSub &&
-                  (isExp ? (
-                    <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  ))}
-              </button>
+                </button>
+                {hasSub && (
+                  <button
+                    type="button"
+                    disabled={!allowed}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!allowed) return;
+                      toggleExpand(item.key);
+                    }}
+                    aria-label={`${isExp ? 'Minimise' : 'Expand'} ${item.label} menu`}
+                    title={isExp ? `Minimise ${item.label}` : `Expand ${item.label}`}
+                    className={`p-2 mr-0.5 rounded transition-colors shrink-0 ${
+                      allowed ? 'opacity-80 hover:opacity-100 hover:bg-white/10' : 'opacity-40 cursor-not-allowed'
+                    }`}
+                  >
+                    {isExp ? (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                )}
+              </div>
 
               {hasSub && isExp && allowed && (
                 <div className="mt-0.5 ml-6 pl-2.5 border-l border-white/10 space-y-0.5 pb-1">

@@ -14,7 +14,7 @@ export function SignInScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = async () => {
+  const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
     try {
@@ -73,7 +73,7 @@ export function SignInScreen() {
           </div>
           <h2 className="text-[20px] font-semibold text-[#0F1F2E]">Sign in to LekhaBooks ERP</h2>
           <p className="text-[13px] text-slate-500 mt-1.5">
-            Use your verified Google account to access your companies, ledgers, and GST working papers.
+            Sign in with your Google account. Invited staff members automatically join their assigned company workspace with their configured role.
           </p>
 
           {error && (
@@ -84,9 +84,9 @@ export function SignInScreen() {
 
           <button
             type="button"
-            onClick={handleLogin}
+            onClick={handleGoogleLogin}
             disabled={loading}
-            className="mt-6 w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-[13.5px] font-medium text-white bg-[#0B5D6B] hover:bg-[#084853] rounded-md transition-colors disabled:opacity-60"
+            className="mt-5 w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-[13.5px] font-medium text-white bg-[#0B5D6B] hover:bg-[#084853] rounded-md transition-colors disabled:opacity-60"
           >
             {loading ? 'Signing in...' : 'Continue with Google'}
           </button>

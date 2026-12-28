@@ -72,13 +72,57 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "email": { "type": "string", "maxLength": 180 },
+        "loginId": { "type": "string", "maxLength": 180 },
+        "authProvider": { "type": "string", "enum": ["GOOGLE", "PASSWORD"] },
+        "inviteId": { "type": "string", "maxLength": 128 },
         "displayName": { "type": "string", "maxLength": 120 },
         "role": { "type": "string", "enum": ["OWNER", "ADMIN", "ACCOUNTANT", "SALES", "PURCHASE", "INVENTORY", "READ_ONLY"] },
+        "customRoleId": { "type": "string", "maxLength": 128 },
+        "customRoleName": { "type": "string", "maxLength": 80 },
         "active": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "CompanyInvite": {
+      "title": "CompanyInvite",
+      "description": "Email-based Google Sign-In invitation allowing a verified staff user to join a company with an admin-assigned role.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "ACCOUNTANT", "SALES", "PURCHASE", "INVENTORY", "READ_ONLY"] },
+        "customRoleId": { "type": "string", "maxLength": 128 },
+        "customRoleName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invitedByEmail": { "type": "string", "maxLength": 180 },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "companyName", "email", "displayName", "role", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "CustomRole": {
+      "title": "CustomRole",
+      "description": "Company-specific custom role defining module permissions mapped to a server-enforced base role.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "key": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "baseRole": { "type": "string", "enum": ["ADMIN", "ACCOUNTANT", "SALES", "PURCHASE", "INVENTORY", "READ_ONLY"] },
+        "permissions": { "type": "object" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "key", "name", "baseRole", "permissions", "createdBy", "createdAt", "updatedAt"]
     },
     "ErpRecord": {
       "title": "ErpRecord",
@@ -108,9 +152,17 @@
       "schema": { "$ref": "#/entities/Company" },
       "description": "Top-level company master documents."
     },
+    "/companyInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/CompanyInvite" },
+      "description": "Pending and claimed Google email invites scoped to verified email match or company admin."
+    },
     "/companies/{companyId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/CompanyMember" },
       "description": "RBAC membership records controlling access to company subcollections."
+    },
+    "/companies/{companyId}/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/CustomRole" },
+      "description": "Custom company role definitions and module-level permissions."
     },
     "/companies/{companyId}/parties/{partyId}": {
       "schema": { "$ref": "#/entities/ErpRecord" },
